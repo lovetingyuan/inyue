@@ -25,6 +25,7 @@ import type { Song } from "~~/shared/types/library";
 import { useSongDownload } from "~/composables/useSongDownload";
 import { useSongShare } from "~/composables/useSongShare";
 import SongActionMenu from "~/components/SongActionMenu.vue";
+import SongGridItem from "~/components/SongGridItem.vue";
 import SongManagementDialog from "~/components/SongManagementDialog.vue";
 
 const library = useLibraryStore();
@@ -144,59 +145,68 @@ async function playFirst() {
       <div class="hidden items-center gap-3 px-6 pt-4 pb-3 md:flex">
         <LibrarySearchInput />
       </div>
+      <div
+        class="mx-4 mt-1 mb-2 flex shrink-0 items-center gap-3 rounded-box bg-linear-to-br from-primary/17 to-base-200/55 p-2 sm:mx-6 sm:gap-4 sm:p-3 md:mt-0"
+      >
+        <MusicArtwork :src="playlistCoverUrl" class="w-12 shadow-md sm:w-14 rounded-xl" />
+        <div class="min-w-0 flex-1">
+          <h2
+            class="line-clamp-2 wrap-anywhere text-lg leading-tight font-bold tracking-tight sm:text-xl"
+            :title="title"
+          >
+            {{ title }}
+          </h2>
+          <p v-if="term" class="mt-1 flex items-baseline gap-2 text-sm text-base-content/70">
+            <span class="truncate">“{{ term }}”</span>
+            <span v-if="searchTotal !== undefined" class="shrink-0"
+              >共 {{ searchTotal }} 首歌曲</span
+            >
+          </p>
+          <p v-else-if="songs.length" class="mt-1 text-sm text-base-content/70">
+            {{ songs.length }}{{ hasNextPage ? "+" : "" }} 首歌曲
+          </p>
+        </div>
+        <AsyncButton
+          v-if="firstPlayable"
+          type="button"
+          class="btn btn-primary btn-circle shrink-0 sm:btn-lg"
+          aria-label="播放歌单"
+          :action="playFirst"
+        >
+          <template #icon>
+            <Play
+              class="size-4 shrink-0"
+              :stroke-width="1.8"
+              aria-hidden="true"
+              fill="currentColor"
+            />
+          </template>
+        </AsyncButton>
+      </div>
       <PullToRefresh
         ref="pullToRefresh"
         v-model:refreshing="refreshing"
         :refresh="reloadLibrary"
         :disabled="pullRefreshDisabled"
-        content-class="px-4 pt-1 pb-5 sm:px-6 md:pt-0"
+        content-class="gap-4 px-4 pt-2 pb-5 sm:px-6"
         announcement-label="正在刷新歌曲列表"
       >
-        <div
-          class="flex shrink-0 items-center gap-3 rounded-box bg-linear-to-br from-primary/17 to-base-200/55 p-2 sm:gap-4 sm:p-3"
-        >
-          <MusicArtwork :src="playlistCoverUrl" class="w-12 shadow-md sm:w-14 rounded-xl" />
-          <div class="min-w-0 flex-1">
-            <h2
-              class="line-clamp-2 wrap-anywhere text-lg leading-tight font-bold tracking-tight sm:text-xl"
-              :title="title"
-            >
-              {{ title }}
-            </h2>
-            <p v-if="term" class="mt-1 flex items-baseline gap-2 text-sm text-base-content/70">
-              <span class="truncate">“{{ term }}”</span>
-              <span v-if="searchTotal !== undefined" class="shrink-0"
-                >共 {{ searchTotal }} 首歌曲</span
-              >
-            </p>
-            <p v-else-if="songs.length" class="mt-1 text-sm text-base-content/70">
-              {{ songs.length }}{{ hasNextPage ? "+" : "" }} 首歌曲
-            </p>
-          </div>
-          <AsyncButton
-            v-if="firstPlayable"
-            type="button"
-            class="btn btn-primary btn-circle shrink-0 sm:btn-lg"
-            aria-label="播放歌单"
-            :action="playFirst"
-          >
-            <template #icon>
-              <Play
-                class="size-4 shrink-0"
-                :stroke-width="1.8"
-                aria-hidden="true"
-                fill="currentColor"
-              />
-            </template>
-          </AsyncButton>
-        </div>
-        <div
-          v-if="loading && !songs.length && !retrying && !refreshing"
-          role="status"
-          class="mt-4"
-        >
+        <div v-if="loading && !songs.length && !retrying && !refreshing" role="status">
           <span class="sr-only">加载歌曲…</span>
-          <div aria-hidden="true" class="grid grid-cols-1 gap-1">
+          <div
+            v-if="app.songLayout === 'grid'"
+            aria-hidden="true"
+            class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5 sm:gap-2"
+          >
+            <div v-for="card in 24" :key="card" class="flex flex-col gap-1 p-1">
+              <span class="skeleton aspect-square w-full rounded-lg" />
+              <div class="space-y-1">
+                <span class="skeleton mx-auto block h-2.5 w-4/5" />
+                <span class="skeleton mx-auto block h-2.5 w-3/5" />
+              </div>
+            </div>
+          </div>
+          <div v-else aria-hidden="true" class="grid grid-cols-1 gap-1">
             <div v-for="row in 6" :key="row" class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3">
               <span class="skeleton hidden h-3 w-6 shrink-0 sm:block" />
               <span class="skeleton size-10 shrink-0 rounded-[18%]" />
@@ -214,7 +224,7 @@ async function playFirst() {
         </div>
         <div
           v-else-if="error || retrying"
-          class="alert alert-error alert-soft mt-4 gap-2.5 border-error/25 bg-error/15"
+          class="alert alert-error alert-soft gap-2.5 border-error/25 bg-error/15"
           role="alert"
         >
           <CircleAlert class="size-4 shrink-0" :stroke-width="1.8" aria-hidden="true" />
@@ -247,8 +257,33 @@ async function playFirst() {
             >新增歌曲</NuxtLink
           > -->
         </div>
-        <div v-if="songs.length" class="mt-4">
-          <ul class="grid grid-cols-1 gap-1">
+        <div v-if="songs.length">
+          <ul
+            v-if="app.songLayout === 'grid'"
+            class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5 sm:gap-2"
+          >
+            <SongGridItem
+              v-for="song in songs"
+              :key="song.id"
+              :song="song"
+              :cover-url="song.coverId ? coverUrls[song.coverId] : undefined"
+              :active="current?.id === song.id"
+              :playing="playing"
+              :playback-loading="playbackLoading"
+              :offline="app.offline"
+              :cached="Boolean(offlineAudio?.has(song.id))"
+              :downloading="isDownloading(song.id)"
+              :sharing="isSharing(song.id)"
+              @play="play($event)"
+              @details="songManagement?.open($event)"
+              @edit="songManagement?.openEdit($event)"
+              @playlists="songManagement?.openPlaylists($event)"
+              @share="shareSong($event)"
+              @download="downloadSong($event)"
+              @delete="songManagement?.openDelete($event)"
+            />
+          </ul>
+          <ul v-else class="grid grid-cols-1 gap-1">
             <li
               v-for="(song, index) in songs"
               :key="song.id"

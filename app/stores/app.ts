@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { useTimeoutFn } from "@vueuse/core";
 import { defineStore } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
+import type { SongLayout } from "~/types/song-layout";
 import type { AppThemeColor } from "~/types/theme";
 import type { AppToastAction, AppToastMessage, AppToastTone } from "~/types/toast";
 import { defaultThemeColor } from "~/utils/theme-colors";
@@ -12,6 +13,7 @@ export const useAppStore = defineStore("app", () => {
   const offline = ref(false);
   const theme = ref<AppTheme>("system");
   const themeColor = ref<AppThemeColor>(defaultThemeColor);
+  const songLayout = ref<SongLayout>("list");
   const native = computed(() => Capacitor.isNativePlatform());
   const toast = shallowRef<AppToastMessage>();
   const toastDuration = ref(3500);
@@ -79,6 +81,7 @@ export const useAppStore = defineStore("app", () => {
     native,
     theme,
     themeColor,
+    songLayout,
     toast,
     showToast,
     notifyOffline,

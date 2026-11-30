@@ -4,8 +4,8 @@ import { linkifyText } from "~/utils/linkify-text";
 import { useAppStore } from "~/stores/app";
 import { useCoverQuery, useSongDetailsState } from "~/composables/useLibraryQueries";
 import MusicArtwork from "~/components/MusicArtwork.vue";
-import { computed, useTemplateRef } from "vue";
-import { ListPlus, Pencil, Trash2, X } from "@lucide/vue";
+import { computed } from "vue";
+import { X } from "@lucide/vue";
 import type { Song } from "~~/shared/types/library";
 
 const props = defineProps<{ initialSong: Song; initialCoverUrl?: string }>();
@@ -47,12 +47,13 @@ const credits = computed(() => {
 const descriptionSegments = computed(() =>
   song.value.description ? linkifyText(song.value.description) : [],
 );
-const emit = defineEmits<{ close: []; edit: [Song]; delete: []; playlists: [] }>();
-const playlistButton = useTemplateRef("playlistButton");
+const emit = defineEmits<{ close: [] }>();
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
+  <div
+    class="flex min-h-0 flex-col pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]"
+  >
     <header
       class="relative shrink-0 bg-linear-to-br from-primary/15 via-base-200/80 to-base-100 px-4 py-5 sm:px-6"
     >
@@ -120,40 +121,5 @@ const playlistButton = useTemplateRef("playlistButton");
     <p v-if="error" class="shrink-0 px-4 py-4 text-sm text-error sm:px-6" role="alert">
       {{ error }}
     </p>
-    <footer
-      v-if="!app.offline"
-      class="flex shrink-0 flex-wrap items-center gap-1 border-t border-base-300/70 px-4 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:gap-2 sm:px-6"
-    >
-      <button
-        type="button"
-        class="btn btn-error btn-ghost"
-        aria-label="删除歌曲"
-        :disabled="!details"
-        @click="emit('delete')"
-      >
-        <Trash2 class="size-4" aria-hidden="true" /> 删除
-      </button>
-      <button
-        type="button"
-        class="btn btn-ghost ml-auto"
-        :disabled="!details"
-        @click="details && emit('edit', details)"
-      >
-        <Pencil class="size-4" aria-hidden="true" /> 编辑
-      </button>
-      <button
-        ref="playlistButton"
-        type="button"
-        class="btn btn-primary"
-        aria-haspopup="dialog"
-        :disabled="!details"
-        @click="
-          playlistButton?.focus();
-          emit('playlists');
-        "
-      >
-        <ListPlus class="size-5" aria-hidden="true" /> 加入歌单
-      </button>
-    </footer>
   </div>
 </template>

@@ -13,6 +13,7 @@ import { usePreferredDark } from "@vueuse/core";
 import { Pencil, Share2 } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
+import type { SongLayout } from "~/types/song-layout";
 import { appName, githubRepositoryUrl, officialSiteUrl } from "~~/shared/app-brand";
 import type { Account } from "~~/shared/types/library";
 
@@ -28,11 +29,17 @@ const themeOptions: readonly { value: AppTheme; label: string }[] = [
   { value: "light", label: "浅色" },
   { value: "dark", label: "深色" },
 ];
+const songLayoutOptions: readonly { value: SongLayout; label: string }[] = [
+  { value: "list", label: "列表" },
+  { value: "grid", label: "网格" },
+];
 const themeLabelId = useId();
 const themeGroupName = useId();
+const songLayoutLabelId = useId();
+const songLayoutGroupName = useId();
 
 const session = useSessionStore();
-const { theme, themeColor, offline, native } = storeToRefs(useAppStore());
+const { theme, themeColor, songLayout, offline, native } = storeToRefs(useAppStore());
 const { currentVersion } = storeToRefs(useUpdateStore());
 const prefersDark = usePreferredDark();
 const githubIcon = computed(() =>
@@ -269,6 +276,22 @@ defineExpose({
           </div>
 
           <ThemeColorPicker v-model="themeColor" />
+
+          <div class="grid gap-1.5">
+            <span :id="songLayoutLabelId" class="text-sm font-medium">歌曲布局</span>
+            <div role="radiogroup" :aria-labelledby="songLayoutLabelId" class="join w-full">
+              <input
+                v-for="option in songLayoutOptions"
+                :key="option.value"
+                v-model="songLayout"
+                class="join-item btn flex-1"
+                type="radio"
+                :name="songLayoutGroupName"
+                :value="option.value"
+                :aria-label="option.label"
+              />
+            </div>
+          </div>
         </section>
 
         <section

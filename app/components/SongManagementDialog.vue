@@ -43,11 +43,6 @@ function closePanel() {
   library.songId = undefined;
 }
 
-function openSong(song: Song) {
-  editing.value = song;
-  panel.value = "song";
-}
-
 async function open(song: SongDetailsData) {
   selectedSong.value = song;
   library.songId = song.id;
@@ -146,9 +141,6 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
         :initial-song="selectedSong"
         :initial-cover-url="selectedSong.coverId ? coverUrls[selectedSong.coverId] : undefined"
         @close="dialog?.close()"
-        @edit="openSong"
-        @delete="panel = 'delete'"
-        @playlists="playlistPicker?.open()"
       />
       <div v-else-if="panel === 'delete'" class="grid gap-3">
         <h2 class="text-lg font-semibold">删除《{{ targetSong?.title }}》？</h2>

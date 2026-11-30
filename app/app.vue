@@ -10,6 +10,7 @@ import { navigateTo, useHead, useNuxtApp, useRouter, useRuntimeConfig } from "#a
 import { useStorage } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
+import type { SongLayout } from "~/types/song-layout";
 import type { AppThemeColor } from "~/types/theme";
 import { libraryReturnPath } from "~/utils/account-navigation";
 import { defaultThemeColor, isAppThemeColor } from "~/utils/theme-colors";
@@ -29,7 +30,11 @@ const integrationPlayback = useRuntimeConfig().public.integrationPlayback;
 
 useAppSession();
 
-const { theme: storedTheme, themeColor: storedThemeColor } = storeToRefs(app);
+const {
+  theme: storedTheme,
+  themeColor: storedThemeColor,
+  songLayout: storedSongLayout,
+} = storeToRefs(app);
 const theme = useStorage<AppTheme>("music-theme", storedTheme, undefined, {
   initOnMounted: nuxtApp.payload.serverRendered,
   listenToStorageChanges: false,
@@ -45,6 +50,15 @@ const themeColor = useStorage<AppThemeColor>("music-theme-color", storedThemeCol
   writeDefaults: false,
   serializer: {
     read: (value) => (isAppThemeColor(value) ? value : defaultThemeColor),
+    write: (value) => value,
+  },
+});
+useStorage<SongLayout>("music-song-layout", storedSongLayout, undefined, {
+  initOnMounted: nuxtApp.payload.serverRendered,
+  listenToStorageChanges: false,
+  writeDefaults: false,
+  serializer: {
+    read: (value) => (value === "grid" ? "grid" : "list"),
     write: (value) => value,
   },
 });
