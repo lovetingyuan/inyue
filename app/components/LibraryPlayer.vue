@@ -189,7 +189,14 @@ async function cycleMode() {
 </script>
 
 <template>
-  <footer v-if="track || error || refreshingQueue" class="@container/player shrink-0">
+  <footer
+    v-if="track || error || refreshingQueue"
+    class="@container/player relative shrink-0 bg-base-100"
+  >
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-linear-to-t from-base-100 via-base-100/60 to-transparent"
+    />
     <div class="px-3 py-2 @min-[40rem]/player:px-4 @min-[40rem]/player:pb-3">
       <div
         v-if="error || refreshingQueue"

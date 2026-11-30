@@ -19,7 +19,7 @@ import PullToRefresh from "~/components/PullToRefresh.vue";
 import { computed, onScopeDispose, ref, useTemplateRef, watch, watchEffect } from "vue";
 import { useAsyncState } from "@vueuse/core";
 import { useRouter } from "#app";
-import { CircleAlert, Clock, FileCheck, Music, Play, Search } from "@lucide/vue";
+import { CircleAlert, FileCheck, Music, Play, Search } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import type { Song } from "~~/shared/types/library";
 import { useSongDownload } from "~/composables/useSongDownload";
@@ -138,7 +138,7 @@ async function playFirst() {
   <div class="flex min-h-0 flex-1 flex-col">
     <section
       v-show="showLibrary"
-      class="flex min-h-0 min-w-0 flex-1 flex-col bg-base-100"
+      class="isolate flex min-h-0 min-w-0 flex-1 flex-col bg-base-100"
       aria-label="歌曲列表"
     >
       <div class="hidden items-center gap-3 px-6 pt-4 pb-3 md:flex">
@@ -193,10 +193,10 @@ async function playFirst() {
         <div
           v-if="loading && !songs.length && !retrying && !refreshing"
           role="status"
-          class="mt-4 lg:pt-6"
+          class="mt-4"
         >
           <span class="sr-only">加载歌曲…</span>
-          <div aria-hidden="true" class="grid grid-cols-1 gap-1 lg:mt-1">
+          <div aria-hidden="true" class="grid grid-cols-1 gap-1">
             <div v-for="row in 6" :key="row" class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3">
               <span class="skeleton hidden h-3 w-6 shrink-0 sm:block" />
               <span class="skeleton size-10 shrink-0 rounded-[18%]" />
@@ -248,15 +248,7 @@ async function playFirst() {
           > -->
         </div>
         <div v-if="songs.length" class="mt-4">
-          <div
-            aria-hidden="true"
-            class="hidden items-center gap-3 border-b border-base-300/70 px-3 pb-2 text-xs font-medium text-base-content/65 lg:flex"
-          >
-            <span class="w-6 text-center">#</span><span class="flex-1">歌曲</span
-            ><span class="w-[24%]">专辑</span>
-            <Clock class="mr-12 size-4 shrink-0" :stroke-width="1.8" aria-hidden="true" />
-          </div>
-          <ul class="grid grid-cols-1 gap-1 lg:mt-1">
+          <ul class="grid grid-cols-1 gap-1">
             <li
               v-for="(song, index) in songs"
               :key="song.id"
