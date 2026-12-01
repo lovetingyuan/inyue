@@ -1,5 +1,5 @@
 const messages: Record<string, string> = {
-  AUDIO_SIZE: "MP3 不能超过 15 MiB。",
+  AUDIO_SIZE: "MP3 不能超过 20 MiB。",
   COVER_SIZE: "封面不能超过 1 MiB。",
   LYRICS_SIZE: "歌词文件不能超过 64 KiB。",
   UPLOAD_SIZE: "上传大小超过限制。",

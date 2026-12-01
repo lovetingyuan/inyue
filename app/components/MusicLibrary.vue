@@ -2,6 +2,7 @@
 import AsyncButton from "~/components/AsyncButton.vue";
 import { formatMusicTime } from "~/utils/format-music-time";
 import { libraryError } from "~/utils/library-error";
+import { resolveSkeletonCount } from "~/utils/song-count-cache";
 import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
@@ -43,6 +44,12 @@ const firstPlayable = computed(() =>
   songs.value.find((song) => !app.offline || offlineAudio.value?.has(song.id)),
 );
 const searchTotal = computed(() => songQuery.data.value?.pages[0]?.total);
+const skeletonCount = computed(() =>
+  resolveSkeletonCount(
+    app.songLayout,
+    term.value ? undefined : library.getSongCount(playlist.value),
+  ),
+);
 const { hasNextPage, loadNextPage, isLoading: loading } = songQuery;
 const playlistCovers = useCoverQuery(() =>
   playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
@@ -194,11 +201,11 @@ async function playFirst() {
         <div v-if="loading && !songs.length && !retrying && !refreshing" role="status">
           <span class="sr-only">加载歌曲…</span>
           <div
-            v-if="app.songLayout === 'grid'"
+            v-if="skeletonCount && app.songLayout === 'grid'"
             aria-hidden="true"
             class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5 sm:gap-2"
           >
-            <div v-for="card in 24" :key="card" class="flex flex-col gap-1 p-1">
+            <div v-for="card in skeletonCount" :key="card" class="flex flex-col gap-1 p-1">
               <span class="skeleton aspect-square w-full rounded-lg" />
               <div class="space-y-1">
                 <span class="skeleton mx-auto block h-2.5 w-4/5" />
@@ -206,8 +213,12 @@ async function playFirst() {
               </div>
             </div>
           </div>
-          <div v-else aria-hidden="true" class="grid grid-cols-1 gap-1">
-            <div v-for="row in 6" :key="row" class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3">
+          <div v-else-if="skeletonCount" aria-hidden="true" class="grid grid-cols-1 gap-1">
+            <div
+              v-for="row in skeletonCount"
+              :key="row"
+              class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3"
+            >
               <span class="skeleton hidden h-3 w-6 shrink-0 sm:block" />
               <span class="skeleton size-10 shrink-0 rounded-[18%]" />
               <div class="min-w-0 flex-1 space-y-2">

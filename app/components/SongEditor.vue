@@ -109,7 +109,7 @@ async function selectAudio(event: Event) {
     return;
   }
   if (file.size > audioMaxBytes) {
-    fieldErrors.audio = "MP3 不能超过 15 MiB。";
+    fieldErrors.audio = "MP3 不能超过 20 MiB。";
     if (audioInput.value) {
       audioInput.value.value = "";
     }
@@ -610,7 +610,7 @@ defineExpose({ busy });
                 class="block truncate text-xs font-normal text-base-content/70"
                 :title="audio?.name"
               >
-                {{ reading ? "读取歌曲资料中…" : (audio?.name ?? "最大 15 MiB") }}
+                {{ reading ? "读取歌曲资料中…" : (audio?.name ?? "最大 20 MiB") }}
               </span>
             </span>
             <Plus

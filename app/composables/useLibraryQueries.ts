@@ -3,7 +3,7 @@ import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
 import { useMusicApi } from "~/composables/useMusicApi";
-import { computed, onScopeDispose, shallowRef, watch, watchEffect, type Ref } from "vue";
+import { computed, onMounted, onScopeDispose, shallowRef, watch, watchEffect, type Ref } from "vue";
 import { useDebounceFn, useEventBus } from "@vueuse/core";
 import { useNuxtApp } from "#app";
 import { useInfiniteQuery, useQuery, useQueryCache, useQueryState } from "@pinia/colada";
@@ -20,14 +20,38 @@ export function useLibraryQueries() {
   const session = useSessionStore();
   const library = useLibraryStore();
   const app = useAppStore();
+  const queryCache = useQueryCache();
+  const nuxtApp = useNuxtApp();
   const { request } = useMusicApi();
   const enabled = () => Boolean(session.userId) && (!app.offline || Boolean(session.offlineScope));
+
+  function syncSongPageCounts(
+    userId: string,
+    filters: { playlist: string; q: string },
+    page: SongPage,
+  ) {
+    if (!import.meta.client || !userId || filters.q) {
+      return;
+    }
+    if (!filters.playlist && page.nextOffset === null) {
+      const knownPlaylists = queryCache.getQueryData<Playlist[]>(libraryKeys.playlists(userId));
+      library.syncAllSongCounts(
+        userId,
+        page.items,
+        knownPlaylists?.map(({ id }) => id),
+      );
+      return;
+    }
+    library.setSongCount(userId, filters.playlist, page.items.length);
+  }
+
   const songs = useInfiniteQuery<SongPage, Error, number>(() => {
+    const userId = session.userId;
     const filters = library.filters;
     const scope = session.offlineScope;
     const offline = app.offline;
     return {
-      key: connectionKey(libraryKeys.songPages(session.userId, filters), offline),
+      key: connectionKey(libraryKeys.songPages(userId, filters), offline),
       enabled: enabled(),
       // Retry the failed page request instead of refetching the loaded pages.
       retry: 0,
@@ -38,21 +62,59 @@ export function useLibraryQueries() {
           const { readOfflineSongPage } = await import("~/utils/offline-library");
           return readOfflineSongPage(scope, filters, pageParam);
         }
-        const { _data } = await request<SongPage>("/api/songs", {
-          query: { ...filters, offset: pageParam },
-          retry: 1,
-          signal,
-        });
-        if (scope && _data && !signal.aborted) {
-          const { saveOfflineSongs } = await import("~/utils/offline-library");
-          await saveOfflineSongs(scope, _data.items).catch(() => undefined);
+        try {
+          const { _data } = await request<SongPage>("/api/songs", {
+            query: { ...filters, offset: pageParam },
+            retry: 1,
+            signal,
+          });
+          if (_data && !signal.aborted) {
+            if (pageParam === 0) {
+              syncSongPageCounts(userId, filters, _data);
+            }
+            if (scope) {
+              const { saveOfflineSongs } = await import("~/utils/offline-library");
+              await saveOfflineSongs(scope, _data.items).catch(() => undefined);
+            }
+          }
+          return _data ?? { items: [], nextOffset: null };
+        } catch (cause) {
+          if (
+            import.meta.client &&
+            !signal.aborted &&
+            responseStatus(cause) === 404 &&
+            filters.playlist &&
+            filters.playlist !== "default"
+          ) {
+            library.removeSongCount(userId, filters.playlist);
+          }
+          throw cause;
         }
-        return _data ?? { items: [], nextOffset: null };
       },
       getNextPageParam: (page) => page.nextOffset,
     };
   });
-  if (import.meta.client && useNuxtApp().isHydrating && useNuxtApp().payload.serverRendered) {
+  if (import.meta.client) {
+    if (!nuxtApp.isHydrating) {
+      library.loadSongCounts(session.userId);
+    }
+    onMounted(() => {
+      library.loadSongCounts(session.userId);
+      const firstPage = songs.data.value?.pages[0];
+      if (!app.offline && !library.filters.q && firstPage) {
+        syncSongPageCounts(session.userId, library.filters, firstPage);
+      }
+    });
+    watch(
+      () => session.userId,
+      (userId) => {
+        if (!nuxtApp.isHydrating) {
+          library.loadSongCounts(userId);
+        }
+      },
+    );
+  }
+  if (import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) {
     // The SSR queries finish before the browser verifies its offline cache scope.
     watch(
       () => session.offlineScope,
@@ -153,14 +215,35 @@ export function useLibraryQueries() {
 
 export function usePlaylistQuery() {
   const session = useSessionStore();
+  const library = useLibraryStore();
   const app = useAppStore();
+  const queryCache = useQueryCache();
+  const nuxtApp = useNuxtApp();
   const { request } = useMusicApi();
+
+  function syncPlaylistsCounts(userId: string, lists: readonly Playlist[]) {
+    if (!import.meta.client || !userId) {
+      return;
+    }
+    const playlistIds = lists.map(({ id }) => id);
+    const allSongs = queryCache.getQueryData<{ pages: SongPage[] }>(
+      libraryKeys.songPages(userId, { playlist: "", q: "" }),
+    );
+    const firstPage = allSongs?.pages.length === 1 ? allSongs.pages[0] : undefined;
+    if (firstPage && firstPage.nextOffset === null) {
+      library.syncAllSongCounts(userId, firstPage.items, playlistIds);
+    } else {
+      library.pruneSongCounts(userId, playlistIds);
+    }
+  }
+
   const playlists = useQuery(() => {
+    const userId = session.userId;
     const scope = session.offlineScope;
     const offline = app.offline;
     return {
-      key: connectionKey(libraryKeys.playlists(session.userId), offline),
-      enabled: Boolean(session.userId) && (!offline || Boolean(scope)),
+      key: connectionKey(libraryKeys.playlists(userId), offline),
+      enabled: Boolean(userId) && (!offline || Boolean(scope)),
       ssrCatchError: true,
       query: async ({ signal }) => {
         if (offline && scope) {
@@ -168,15 +251,23 @@ export function usePlaylistQuery() {
           return readOfflinePlaylists(scope);
         }
         const { _data } = await request<Playlist[]>("/api/playlists", { signal });
-        if (scope && _data && !signal.aborted) {
-          const { saveOfflinePlaylists } = await import("~/utils/offline-library");
-          await saveOfflinePlaylists(scope, _data).catch(() => undefined);
+        if (_data && !signal.aborted) {
+          syncPlaylistsCounts(userId, _data);
+          if (scope) {
+            const { saveOfflinePlaylists } = await import("~/utils/offline-library");
+            await saveOfflinePlaylists(scope, _data).catch(() => undefined);
+          }
         }
         return _data ?? [];
       },
     };
   });
-  if (import.meta.client && useNuxtApp().isHydrating && useNuxtApp().payload.serverRendered) {
+  if (import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) {
+    onMounted(() => {
+      if (!app.offline && playlists.data.value) {
+        syncPlaylistsCounts(session.userId, playlists.data.value);
+      }
+    });
     watch(
       () => session.offlineScope,
       async (scope) => {

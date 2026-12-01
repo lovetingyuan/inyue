@@ -5,7 +5,7 @@ import { showMusicDialog } from "~/utils/music-dialog";
 import { useCoverQuery } from "~/composables/useLibraryQueries";
 import PlayingBars from "~/components/PlayingBars.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
-import { ref, useTemplateRef } from "vue";
+import { ref, useTemplateRef, watch } from "vue";
 import { X } from "@lucide/vue";
 import type { Track } from "~~/shared/types/library";
 
@@ -20,9 +20,35 @@ const player = usePlayerStore();
 const selecting = ref(false);
 
 const dialog = useTemplateRef("dialog");
+const list = useTemplateRef("list");
 const open = ref(false);
 const { urls: covers } = useCoverQuery(() =>
   open.value ? props.queue.flatMap(({ coverId }) => (coverId ? [coverId] : [])) : [],
+);
+
+function scrollToCurrentTrack() {
+  const container = list.value;
+  if (!container) {
+    return;
+  }
+  const activeItem = container.querySelector("[data-current-track]");
+  if (!(activeItem instanceof HTMLElement)) {
+    return;
+  }
+  container.scrollTop = Math.max(
+    0,
+    Math.round(activeItem.offsetTop - (container.clientHeight - activeItem.offsetHeight) / 2),
+  );
+}
+
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) {
+      scrollToCurrentTrack();
+    }
+  },
+  { flush: "post" },
 );
 
 async function play(trackId: string) {
@@ -79,8 +105,13 @@ defineExpose({
           </button>
         </form>
       </div>
-      <ol v-if="open" class="grid content-start overflow-y-auto">
-        <li v-for="item in queue" :key="item.id" class="min-w-0">
+      <ol v-if="open" ref="list" class="relative grid content-start overflow-y-auto">
+        <li
+          v-for="item in queue"
+          :key="item.id"
+          :data-current-track="item.id === currentTrackId ? '' : undefined"
+          class="min-w-0"
+        >
           <AsyncButton
             class="btn btn-ghost flex h-auto w-full gap-3 p-2 text-left focus-visible:-outline-offset-2"
             :disabled="selecting"

@@ -1476,7 +1476,7 @@ public class OfflineMediaPlugin extends Plugin {
     }
 
     private static int maxBytes(String kind) {
-        return ("audio".equals(kind) ? 15 : 1) * 1024 * 1024;
+        return ("audio".equals(kind) ? 20 : 1) * 1024 * 1024;
     }
 
     private static boolean usableSize(long length, String kind) {

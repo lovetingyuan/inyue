@@ -11,6 +11,7 @@ import type { Account, AccountProfile } from "~~/shared/types/library";
 import type { OfflineState } from "~/types/offline-library";
 import { responseStatus } from "~/utils/library-error";
 import { accountQueryKey, libraryKeys } from "~/utils/music-query-keys";
+import { removeCachedSongCounts } from "~/utils/song-count-cache";
 
 export const useSessionStore = defineStore("session", () => {
   const { request, native } = useMusicApi();
@@ -338,6 +339,7 @@ export const useSessionStore = defineStore("session", () => {
         } catch {
           /* Storage may be unavailable. */
         }
+        removeCachedSongCounts(id);
       }
       clearMediaAuth();
       cache.setQueryData(accountQueryKey, null);

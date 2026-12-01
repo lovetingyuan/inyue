@@ -4,13 +4,14 @@ import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useMusicApi } from "~/composables/useMusicApi";
 import { useMutation, useQueryCache } from "@pinia/colada";
-import type { Song, SongDetails } from "~~/shared/types/library";
+import type { Playlist, Song, SongDetails, SongPage } from "~~/shared/types/library";
 import { accountQueryKey, libraryKeys } from "~/utils/music-query-keys";
 
 export function useSongSave() {
   const { request } = useMusicApi();
   const queryCache = useQueryCache();
   const session = useSessionStore();
+  const library = useLibraryStore();
   const player = usePlayerStore();
 
   return useMutation({
@@ -28,6 +29,8 @@ export function useSongSave() {
       }
       if (songId && song) {
         player.updateTrackMetadata(song);
+      } else if (!songId && song) {
+        library.adjustSongCounts(userId, { all: 1, default: 1 });
       }
       player.invalidateQueue();
       const scope = session.offlineScope;
@@ -51,23 +54,33 @@ export function usePlaylistSave() {
   const { request } = useMusicApi();
   const queryCache = useQueryCache();
   const session = useSessionStore();
+  const library = useLibraryStore();
 
   return useMutation({
     key: () => [...libraryKeys.user(session.userId), "save-playlist"],
     mutation: async ({ playlistId, body }: { playlistId?: string; body: FormData }) => {
-      await request(playlistId ? `/api/playlists/${playlistId}` : "/api/playlists", {
-        method: playlistId ? "PATCH" : "POST",
-        body,
-      });
+      const { _data } = await request<Playlist>(
+        playlistId ? `/api/playlists/${playlistId}` : "/api/playlists",
+        {
+          method: playlistId ? "PATCH" : "POST",
+          body,
+        },
+      );
+      return _data;
     },
     onMutate: () => ({ userId: session.userId, generation: session.generation }),
-    onSuccess: (_, __, { userId, generation }) =>
-      session.generation === generation
-        ? Promise.allSettled([
-            queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) }),
-            queryCache.invalidateQueries({ key: accountQueryKey }),
-          ])
-        : undefined,
+    onSuccess: (playlist, { playlistId }, { userId, generation }) => {
+      if (session.generation !== generation) {
+        return;
+      }
+      if (!playlistId && playlist) {
+        library.setSongCount(userId, playlist.id, 0);
+      }
+      return Promise.allSettled([
+        queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) }),
+        queryCache.invalidateQueries({ key: accountQueryKey }),
+      ]);
+    },
   });
 }
 
@@ -91,9 +104,31 @@ export function useLibraryDelete() {
         return;
       }
       if (kind === "song") {
+        const listed =
+          queryCache.getQueryData<SongDetails>(libraryKeys.song(userId, id)) ??
+          queryCache
+            .getQueryData<{ pages: SongPage[] }>(libraryKeys.songPages(userId, library.filters))
+            ?.pages.flatMap(({ items }) => items)
+            .find((item) => item.id === id);
+        if (listed) {
+          const deltas: Record<string, number> = { all: -1 };
+          if (!listed.playlistIds.length) {
+            deltas.default = -1;
+          } else {
+            for (const playlistId of listed.playlistIds) {
+              deltas[playlistId] = -1;
+            }
+          }
+          library.adjustSongCounts(userId, deltas);
+        } else {
+          library.adjustSongCounts(userId, { all: -1 });
+        }
         library.songId = undefined;
-      } else if (library.playlist === id) {
-        library.selectPlaylist("default");
+      } else {
+        library.removeSongCount(userId, id);
+        if (library.playlist === id) {
+          library.selectPlaylist("default");
+        }
       }
       const scope = session.offlineScope;
       if (scope) {
@@ -126,6 +161,7 @@ export function useSongMembershipSave() {
   const { request } = useMusicApi();
   const queryCache = useQueryCache();
   const session = useSessionStore();
+  const library = useLibraryStore();
   const player = usePlayerStore();
 
   return useMutation({
@@ -171,7 +207,12 @@ export function useSongMembershipSave() {
       const key = libraryKeys.song(userId, songId);
       queryCache.cancelQueries({ key, exact: true });
       const song = queryCache.getQueryData<SongDetails>(key);
+      const deltas: Record<string, number> = {};
+      for (const { id, included } of succeeded) {
+        deltas[id] = included ? 1 : -1;
+      }
       if (song) {
+        const wasDefault = !song.playlistIds.length;
         const ids = new Set(song.playlistIds);
         for (const { id, included } of succeeded) {
           if (included) {
@@ -180,8 +221,15 @@ export function useSongMembershipSave() {
             ids.delete(id);
           }
         }
+        const isDefault = !ids.size;
+        if (wasDefault && !isDefault) {
+          deltas.default = -1;
+        } else if (!wasDefault && isDefault) {
+          deltas.default = 1;
+        }
         queryCache.setQueryData(key, { ...song, playlistIds: [...ids] });
       }
+      library.adjustSongCounts(userId, deltas);
       await Promise.allSettled([
         queryCache.invalidateQueries({ key, exact: true }),
         queryCache.invalidateQueries({ key: libraryKeys.songs(userId) }),
