@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, toValue, watch } from "vue";
 import { useQueryCache } from "@pinia/colada";
 import { AlertTriangle, FolderOpen } from "@lucide/vue";
 import { useSessionStore } from "~/stores/session";
@@ -39,9 +39,18 @@ function formatBytes(size: number) {
 }
 
 function invalidateCovers() {
-  return queryCache.invalidateQueries({
+  const entries = queryCache.getEntries({
     key: [...libraryKeys.user(props.accountId), "covers"],
   });
+  return Promise.all(
+    entries.map((entry) => {
+      queryCache.invalidate(entry);
+      if (entry.active && toValue(entry.options?.enabled)) {
+        // Surface refetch failures in the cache settings feedback.
+        return queryCache.fetch(entry);
+      }
+    }),
+  );
 }
 
 async function refresh(resetFeedback = false) {

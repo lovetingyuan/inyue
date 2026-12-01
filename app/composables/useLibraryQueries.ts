@@ -53,7 +53,7 @@ export function useLibraryQueries() {
     return {
       key: connectionKey(libraryKeys.songPages(userId, filters), offline),
       enabled: enabled(),
-      // Retry the failed page request instead of refetching the loaded pages.
+      // The HTTP request already retries once.
       retry: 0,
       ssrCatchError: true,
       initialPageParam: 0,
