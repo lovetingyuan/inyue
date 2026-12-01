@@ -29,6 +29,12 @@ import SongActionMenu from "~/components/SongActionMenu.vue";
 import SongGridItem from "~/components/SongGridItem.vue";
 import SongManagementDialog from "~/components/SongManagementDialog.vue";
 
+const gridColumnsByLayout = {
+  grid: "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))]",
+  "grid-medium": "grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))]",
+  "grid-large": "grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))]",
+};
+
 const library = useLibraryStore();
 const app = useAppStore();
 const player = usePlayerStore();
@@ -44,9 +50,12 @@ const firstPlayable = computed(() =>
   songs.value.find((song) => !app.offline || offlineAudio.value?.has(song.id)),
 );
 const searchTotal = computed(() => songQuery.data.value?.pages[0]?.total);
+const gridColumns = computed(() =>
+  app.songLayout === "list" ? undefined : gridColumnsByLayout[app.songLayout],
+);
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
-    app.songLayout,
+    gridColumns.value ? "grid" : "list",
     term.value ? undefined : library.getSongCount(playlist.value),
   ),
 );
@@ -201,9 +210,10 @@ async function playFirst() {
         <div v-if="loading && !songs.length && !retrying && !refreshing" role="status">
           <span class="sr-only">加载歌曲…</span>
           <div
-            v-if="skeletonCount && app.songLayout === 'grid'"
+            v-if="skeletonCount && gridColumns"
             aria-hidden="true"
-            class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5 sm:gap-2"
+            class="grid gap-1.5 sm:gap-2"
+            :class="gridColumns"
           >
             <div v-for="card in skeletonCount" :key="card" class="flex flex-col gap-1 p-1">
               <span class="skeleton aspect-square w-full rounded-lg" />
@@ -269,10 +279,7 @@ async function playFirst() {
           > -->
         </div>
         <div v-if="songs.length">
-          <ul
-            v-if="app.songLayout === 'grid'"
-            class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5 sm:gap-2"
-          >
+          <ul v-if="gridColumns" class="grid gap-1.5 sm:gap-2" :class="gridColumns">
             <SongGridItem
               v-for="song in songs"
               :key="song.id"

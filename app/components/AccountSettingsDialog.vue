@@ -13,7 +13,7 @@ import { usePreferredDark } from "@vueuse/core";
 import { Pencil, Share2 } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
-import type { SongLayout } from "~/types/song-layout";
+import type { SongLayoutPreference } from "~/types/song-layout";
 import { appName, githubRepositoryUrl, officialSiteUrl } from "~~/shared/app-brand";
 import type { Account } from "~~/shared/types/library";
 
@@ -29,9 +29,11 @@ const themeOptions: readonly { value: AppTheme; label: string }[] = [
   { value: "light", label: "浅色" },
   { value: "dark", label: "深色" },
 ];
-const songLayoutOptions: readonly { value: SongLayout; label: string }[] = [
+const songLayoutOptions: readonly { value: SongLayoutPreference; label: string }[] = [
   { value: "list", label: "列表" },
-  { value: "grid", label: "网格" },
+  { value: "grid", label: "小网格" },
+  { value: "grid-medium", label: "中网格" },
+  { value: "grid-large", label: "大网格" },
 ];
 const themeLabelId = useId();
 const themeGroupName = useId();
@@ -284,7 +286,7 @@ defineExpose({
                 v-for="option in songLayoutOptions"
                 :key="option.value"
                 v-model="songLayout"
-                class="join-item btn flex-1"
+                class="join-item btn min-w-0 flex-1 px-1"
                 type="radio"
                 :name="songLayoutGroupName"
                 :value="option.value"

@@ -10,7 +10,7 @@ import { navigateTo, useHead, useNuxtApp, useRouter, useRuntimeConfig } from "#a
 import { useStorage } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
-import type { SongLayout } from "~/types/song-layout";
+import type { SongLayoutPreference } from "~/types/song-layout";
 import type { AppThemeColor } from "~/types/theme";
 import { libraryReturnPath } from "~/utils/account-navigation";
 import { defaultThemeColor, isAppThemeColor } from "~/utils/theme-colors";
@@ -53,12 +53,13 @@ const themeColor = useStorage<AppThemeColor>("music-theme-color", storedThemeCol
     write: (value) => value,
   },
 });
-useStorage<SongLayout>("music-song-layout", storedSongLayout, undefined, {
+useStorage<SongLayoutPreference>("music-song-layout", storedSongLayout, undefined, {
   initOnMounted: nuxtApp.payload.serverRendered,
   listenToStorageChanges: false,
   writeDefaults: false,
   serializer: {
-    read: (value) => (value === "grid" ? "grid" : "list"),
+    read: (value) =>
+      value === "grid" || value === "grid-medium" || value === "grid-large" ? value : "list",
     write: (value) => value,
   },
 });
