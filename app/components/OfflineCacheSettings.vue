@@ -148,8 +148,6 @@ watch(
     void refresh(true);
   },
 );
-
-defineExpose({ refresh });
 </script>
 
 <template>

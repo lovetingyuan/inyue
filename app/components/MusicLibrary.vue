@@ -50,12 +50,10 @@ const firstPlayable = computed(() =>
   songs.value.find((song) => !app.offline || offlineAudio.value?.has(song.id)),
 );
 const searchTotal = computed(() => songQuery.data.value?.pages[0]?.total);
-const gridColumns = computed(() =>
-  app.songLayout === "list" ? undefined : gridColumnsByLayout[app.songLayout],
-);
+const gridLayout = computed(() => (app.songLayout === "list" ? undefined : app.songLayout));
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
-    gridColumns.value ? "grid" : "list",
+    gridLayout.value ? "grid" : "list",
     term.value ? undefined : library.getSongCount(playlist.value),
   ),
 );
@@ -210,12 +208,12 @@ async function playFirst() {
         <div v-if="loading && !songs.length && !retrying && !refreshing" role="status">
           <span class="sr-only">加载歌曲…</span>
           <div
-            v-if="skeletonCount && gridColumns"
+            v-if="skeletonCount && gridLayout"
             aria-hidden="true"
             class="grid gap-1.5 sm:gap-2"
-            :class="gridColumns"
+            :class="gridColumnsByLayout[gridLayout]"
           >
-            <div v-for="card in skeletonCount" :key="card" class="flex flex-col gap-1 p-1">
+            <div v-for="card in skeletonCount" :key="card" class="flex flex-col gap-1.5 p-1">
               <span class="skeleton aspect-square w-full rounded-lg" />
               <div class="space-y-1">
                 <span class="skeleton mx-auto block h-2.5 w-4/5" />
@@ -279,10 +277,15 @@ async function playFirst() {
           > -->
         </div>
         <div v-if="songs.length">
-          <ul v-if="gridColumns" class="grid gap-1.5 sm:gap-2" :class="gridColumns">
+          <ul
+            v-if="gridLayout"
+            class="grid gap-1.5 sm:gap-2"
+            :class="gridColumnsByLayout[gridLayout]"
+          >
             <SongGridItem
               v-for="song in songs"
               :key="song.id"
+              :layout="gridLayout"
               :song="song"
               :cover-url="song.coverId ? coverUrls[song.coverId] : undefined"
               :active="current?.id === song.id"

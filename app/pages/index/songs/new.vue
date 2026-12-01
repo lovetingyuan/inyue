@@ -28,7 +28,12 @@ onBeforeRouteLeave(() => !editor.value?.busy);
   >
     <div class="mx-auto max-w-2xl">
       <header class="mb-4 flex items-center justify-between gap-3">
-        <button type="button" class="btn btn-ghost -ml-3" :disabled="editor?.busy" @click="leave">
+        <button
+          type="button"
+          class="btn btn-ghost -ml-3 text-base"
+          :disabled="editor?.busy"
+          @click="leave"
+        >
           <ArrowLeft class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
           返回曲库
         </button>

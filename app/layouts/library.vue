@@ -5,13 +5,12 @@ import { useLibraryStore } from "~/stores/library";
 import { useUpdateStore } from "~/stores/update";
 import PlaylistNavigation from "~/components/PlaylistNavigation.vue";
 import AccountAvatar from "~/components/AccountAvatar.vue";
-import AccountSettingsDialog from "~/components/AccountSettingsDialog.vue";
 import AppUpdateDialog from "~/components/AppUpdateDialog.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 import { NuxtLink } from "#components";
 import { useRoute } from "#app";
-import { ArrowUpCircle, Download, Menu, Plus, Search, X } from "@lucide/vue";
+import { ArrowUpCircle, Download, Menu, Plus, Search, Settings, X } from "@lucide/vue";
 import { onClickOutside, useDocumentVisibility, useMediaQuery } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import PlaylistEditorDialog from "~/components/PlaylistEditorDialog.vue";
@@ -38,10 +37,12 @@ const updateBadgeLabel = computed(() => {
   return "新版本";
 });
 const showMobileSearch = computed(() => route.path === "/");
+const showMobileHeader = computed(
+  () => route.name !== "settings" && (offline.value || route.path !== "/songs/new"),
+);
 const mobileSearchExpanded = computed(
   () => showMobileSearch.value && (searchOpen.value || Boolean(search.value || term.value)),
 );
-const profile = useTemplateRef("profile");
 const playlistEditor = useTemplateRef("playlistEditor");
 const updateDialog = useTemplateRef("updateDialog");
 const drawerTrigger = useTemplateRef<HTMLButtonElement>("drawerTrigger");
@@ -100,7 +101,7 @@ onMounted(() => {
     overlay: drawerOverlay.value,
     aside: drawerAside.value,
     isEnabled: () => !desktop.value,
-    canOpen: () => offline.value || route.path !== "/songs/new",
+    canOpen: () => showMobileHeader.value,
     isOpen: () => drawerOpen.value,
     async onCommit(open) {
       if (drawerOpen.value !== open) {
@@ -156,7 +157,6 @@ watch(visibility, (state) => {
     void update.checkForUpdate();
   }
 });
-watch(userId, () => profile.value?.close(), { flush: "sync" });
 </script>
 
 <template>
@@ -174,7 +174,7 @@ watch(userId, () => profile.value?.close(), { flush: "sync" });
     />
     <div class="drawer-content flex min-h-0 flex-col" :inert="drawerOpen">
       <header
-        v-if="offline || route.path !== '/songs/new'"
+        v-if="showMobileHeader"
         class="relative flex shrink-0 items-center px-3 py-2 md:hidden"
       >
         <div
@@ -336,21 +336,21 @@ watch(userId, () => profile.value?.close(), { flush: "sync" });
           <PlaylistNavigation @edit="playlistEditor?.open($event)" />
         </nav>
         <div v-if="account" class="mt-auto shrink-0 border-t border-base-300 p-2">
-          <button
-            type="button"
+          <NuxtLink
+            :to="{ name: 'settings' }"
             class="btn btn-ghost h-auto min-h-11 w-full justify-start gap-3 px-2 py-1.5 text-left"
             aria-label="个人设置"
-            aria-haspopup="dialog"
-            @click="profile?.open()"
+            exact-active-class="bg-primary/10 text-primary"
+            @click="drawerOpen = false"
           >
             <AccountAvatar :image="account.image" :name="account.name" class="size-9" />
-            <span class="min-w-0 truncate">{{ account.name }}</span>
-          </button>
+            <span class="min-w-0 flex-1 truncate">{{ account.name }}</span>
+            <Settings class="size-4 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+          </NuxtLink>
         </div>
       </aside>
     </div>
     <PlaylistEditorDialog :key="userId" ref="playlistEditor" />
-    <AccountSettingsDialog v-if="account" ref="profile" :account="account" />
     <AppUpdateDialog ref="updateDialog" />
   </div>
 </template>

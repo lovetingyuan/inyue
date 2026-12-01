@@ -23,14 +23,14 @@ const currentLabel = computed(
     <div
       role="radiogroup"
       :aria-labelledby="labelId"
-      class="flex flex-wrap items-center justify-between gap-1.5 sm:justify-start sm:gap-2.5"
+      class="grid grid-cols-7 items-center justify-items-center sm:flex sm:gap-2.5"
     >
       <label
         v-for="preset in themeColorPresets"
         :key="preset.id"
         :data-theme-color="preset.id"
         :title="preset.label"
-        class="group relative grid size-9 cursor-pointer touch-manipulation place-items-center rounded-full select-none"
+        class="group relative grid h-9 w-full max-w-9 cursor-pointer touch-manipulation place-items-center rounded-full select-none"
       >
         <input
           v-model="model"

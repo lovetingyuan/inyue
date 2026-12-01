@@ -1,4 +1,7 @@
 export function libraryReturnPath(redirect: unknown) {
+  if (redirect === "/settings" || redirect === "/settings/") {
+    return "/settings";
+  }
   return redirect === "/songs/new" ? redirect : undefined;
 }
 

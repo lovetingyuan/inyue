@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from "vue";
-import { Play } from "@lucide/vue";
+import { FileCheck, Play } from "@lucide/vue";
 import { onLongPress, useTimeoutFn } from "@vueuse/core";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import PlayingBars from "~/components/PlayingBars.vue";
 import SongActionMenu from "~/components/SongActionMenu.vue";
+import type { SongLayoutPreference } from "~/types/song-layout";
 import type { SongDetails } from "~~/shared/types/library";
 
 defineOptions({ name: "SongGridItem" });
 
 const props = defineProps<{
+  layout: Exclude<SongLayoutPreference, "list">;
   song: SongDetails;
   coverUrl?: string;
   active: boolean;
@@ -20,6 +22,12 @@ const props = defineProps<{
   downloading: boolean;
   sharing: boolean;
 }>();
+
+const sizesByLayout = {
+  grid: { title: "text-xs", playback: "size-7" },
+  "grid-medium": { title: "text-sm", playback: "size-9" },
+  "grid-large": { title: "text-base", playback: "size-11" },
+};
 
 const emit = defineEmits<{
   play: [SongDetails];
@@ -133,7 +141,7 @@ function handleContextMenu(event: MouseEvent) {
   >
     <button
       type="button"
-      class="group flex w-full cursor-pointer flex-col gap-1 rounded-lg text-center disabled:cursor-default"
+      class="group flex w-full cursor-pointer flex-col gap-1.5 rounded-lg text-center disabled:cursor-default"
       :aria-label="`播放 ${song.title}`"
       :aria-busy="playbackLoading && active"
       :aria-current="active ? 'true' : undefined"
@@ -155,22 +163,26 @@ function handleContextMenu(event: MouseEvent) {
           aria-hidden="true"
         >
           <span
-            class="grid size-7 place-items-center rounded-full bg-neutral/75 text-neutral-content shadow-sm"
+            class="grid place-items-center rounded-full bg-neutral/75 text-neutral-content shadow-sm *:size-1/2"
+            :class="sizesByLayout[layout].playback"
           >
-            <span v-if="playbackLoading && active" class="loading loading-spinner loading-xs" />
-            <PlayingBars v-else-if="playing && active" class="size-3.5" />
-            <Play
-              v-else
-              class="size-3.5 translate-x-px shrink-0"
-              :stroke-width="1.8"
-              fill="currentColor"
-            />
+            <span v-if="playbackLoading && active" class="loading loading-spinner" />
+            <PlayingBars v-else-if="playing && active" />
+            <Play v-else class="translate-x-px shrink-0" :stroke-width="1.8" fill="currentColor" />
           </span>
+        </span>
+        <span
+          v-if="cached"
+          class="absolute top-1 left-1 text-neutral-content drop-shadow-[0_1px_1px_var(--color-neutral)]"
+          title="已缓存"
+          aria-hidden="true"
+        >
+          <FileCheck class="size-3.5" />
         </span>
       </span>
       <span
-        class="line-clamp-2 w-full wrap-anywhere text-xs leading-tight font-medium group-disabled:opacity-65"
-        :class="{ 'text-primary': active }"
+        class="line-clamp-2 w-full wrap-anywhere leading-tight font-medium group-disabled:opacity-65"
+        :class="[sizesByLayout[layout].title, { 'text-primary': active }]"
         :title="song.title"
       >
         {{ song.title }}
