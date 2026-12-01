@@ -7,7 +7,7 @@ import PlaylistNavigation from "~/components/PlaylistNavigation.vue";
 import AccountAvatar from "~/components/AccountAvatar.vue";
 import AppUpdateDialog from "~/components/AppUpdateDialog.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, useTemplateRef, watch } from "vue";
 import { NuxtLink } from "#components";
 import { useRoute } from "#app";
 import { ArrowUpCircle, Download, Menu, Plus, Search, Settings, X } from "@lucide/vue";
@@ -16,6 +16,7 @@ import { storeToRefs } from "pinia";
 import PlaylistEditorDialog from "~/components/PlaylistEditorDialog.vue";
 import { usePlaylistQuery } from "~/composables/useLibraryQueries";
 import { attachDrawerGesture } from "~/utils/drawer-gesture";
+import { openAppUpdateDialogKey } from "~/utils/music-dialog";
 
 defineOptions({ name: "LibraryLayout" });
 
@@ -45,6 +46,7 @@ const mobileSearchExpanded = computed(
 );
 const playlistEditor = useTemplateRef("playlistEditor");
 const updateDialog = useTemplateRef("updateDialog");
+provide(openAppUpdateDialogKey, () => updateDialog.value?.open());
 const drawerTrigger = useTemplateRef<HTMLButtonElement>("drawerTrigger");
 const drawerClose = useTemplateRef<HTMLButtonElement>("drawerClose");
 const searchTrigger = useTemplateRef<HTMLButtonElement>("searchTrigger");

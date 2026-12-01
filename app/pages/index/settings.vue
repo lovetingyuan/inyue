@@ -7,12 +7,13 @@ import ThemeColorPicker from "~/components/ThemeColorPicker.vue";
 import { useAppStore } from "~/stores/app";
 import { useSessionStore } from "~/stores/session";
 import { useUpdateStore } from "~/stores/update";
+import { openAppUpdateDialogKey } from "~/utils/music-dialog";
 import { useHead, useRouter } from "#app";
 import { definePageMeta } from "#imports";
 import { ArrowLeft, HardDrive, LogOut, Pencil, Share2, SlidersHorizontal } from "@lucide/vue";
 import { useEventListener, usePreferredDark } from "@vueuse/core";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, ref, shallowRef, useId, useTemplateRef } from "vue";
+import { computed, inject, onMounted, ref, shallowRef, useId, useTemplateRef } from "vue";
 import type { AppTheme } from "~/types/native-theme";
 import type { SongLayoutPreference } from "~/types/song-layout";
 import { appName, githubRepositoryUrl, officialSiteUrl } from "~~/shared/app-brand";
@@ -39,9 +40,12 @@ const songLayoutGroupName = useId();
 
 const router = useRouter();
 const session = useSessionStore();
+const update = useUpdateStore();
 const { account } = storeToRefs(session);
 const { theme, themeColor, songLayout, offline, native } = storeToRefs(useAppStore());
-const { currentVersion } = storeToRefs(useUpdateStore());
+const { currentVersion, checking } = storeToRefs(update);
+const openUpdateDialog = inject(openAppUpdateDialogKey);
+const updateFeedback = ref("");
 const prefersDark = usePreferredDark();
 const githubIcon = computed(() =>
   theme.value === "dark" || (theme.value === "system" && prefersDark.value)
@@ -84,6 +88,18 @@ function formatBytes(size: number) {
   return size >= 1024 ** 3
     ? `${(size / 1024 ** 3).toFixed(2)} GiB`
     : `${(size / 1024 ** 2).toFixed(1)} MiB`;
+}
+
+async function checkForUpdate() {
+  updateFeedback.value = "";
+  const hasUpdate = await update.checkForUpdate(true);
+  if (hasUpdate) {
+    if (router.currentRoute.value.name === "settings") {
+      openUpdateDialog?.();
+    }
+  } else {
+    updateFeedback.value = hasUpdate === false ? "暂无新版" : "检查失败";
+  }
 }
 
 async function shareApp() {
@@ -322,18 +338,34 @@ async function shareApp() {
                 </h2>
                 <a
                   :href="githubRepositoryUrl"
-                  class="btn btn-ghost btn-sm -mr-2 shrink-0"
+                  class="btn btn-ghost btn-square btn-sm -mr-2 shrink-0"
                   :target="native ? undefined : '_blank'"
                   :rel="native ? undefined : 'noopener noreferrer'"
                   aria-label="打开 GitHub 仓库"
                 >
                   <img :src="githubIcon" class="size-4 object-contain" alt="" />
-                  GitHub
                 </a>
               </div>
               <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                <dt class="text-base-content/65">版本</dt>
-                <dd class="tabular-nums">v{{ currentVersion }}</dd>
+                <dt class="self-center text-base-content/65">版本</dt>
+                <dd class="flex flex-wrap items-center justify-between gap-x-2">
+                  <span class="tabular-nums">v{{ currentVersion }}</span>
+                  <div class="ml-auto flex items-center gap-2">
+                    <span role="status" class="text-xs text-base-content/75">
+                      {{ updateFeedback }}
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      aria-haspopup="dialog"
+                      :disabled="checking"
+                      :aria-busy="checking"
+                      @click="checkForUpdate"
+                    >
+                      {{ checking ? "检查中…" : "检查更新" }}
+                    </button>
+                  </div>
+                </dd>
                 <dt class="text-base-content/65">构建</dt>
                 <dd class="wrap-anywhere tabular-nums">{{ buildLabel }}</dd>
                 <dt class="text-base-content/65">版权</dt>

@@ -109,6 +109,7 @@ export const useUpdateStore = defineStore("update", () => {
       });
       latestRelease.value = _data?.release ?? null;
       lastCheckedAt = Date.now();
+      return hasUpdate.value;
     } catch {
       // Update checks are best-effort and must not disrupt playback or offline state.
     } finally {

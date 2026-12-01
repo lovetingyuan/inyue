@@ -1,3 +1,7 @@
+import type { InjectionKey } from "vue";
+
+export const openAppUpdateDialogKey: InjectionKey<() => void> = Symbol("openAppUpdateDialog");
+
 const dialogs: { element: HTMLDialogElement }[] = [];
 
 export function showMusicDialog(dialog?: HTMLDialogElement | null) {
