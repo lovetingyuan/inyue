@@ -22,7 +22,7 @@ import {
   VolumeX,
 } from "@lucide/vue";
 import { useAsyncState, useEventListener, useTimeoutFn } from "@vueuse/core";
-import { useHead, useRouter } from "#app";
+import { useHead } from "#app";
 import { storeToRefs } from "pinia";
 import { appName } from "~~/shared/app-brand";
 import { getNowPlayingTransitionStyle } from "~/utils/now-playing-transition";
@@ -34,7 +34,6 @@ const emit = defineEmits<{ details: [song: SongDetailsPreview, coverUrl?: string
 
 const app = useAppStore();
 const player = usePlayerStore();
-const { currentRoute } = useRouter();
 const { current: track, queue, volume, playing, loading, mode, error } = storeToRefs(player);
 useHead(
   {
@@ -56,12 +55,13 @@ const coverUrl = computed(() => {
   }
   return currentCover.urls.value[currentTrack.coverId] ?? currentTrack.coverUrl ?? undefined;
 });
-const shortcutsEnabled = computed(() => !app.native && currentRoute.value.path === "/");
+const shortcutsEnabled = !app.native;
 const { isLoading: refreshingQueue, executeImmediate: refreshQueue } = useAsyncState(
   player.refresh,
   undefined,
   { immediate: false },
 );
+const playPauseButton = useTemplateRef("playPauseButton");
 const nowPlaying = useTemplateRef("nowPlaying");
 const queueDialog = useTemplateRef("queueDialog");
 const nowPlayingTransition = ref<NowPlayingTransitionState>({
@@ -78,6 +78,7 @@ const playbackMode = computed(() => playbackModes[mode.value]);
 const modeLabel = computed(() => `切换播放模式，当前为${playbackMode.value.label}`);
 const muteLabel = computed(() => (volume.value === 0 ? "取消静音" : "静音"));
 let lastAudibleVolume = 1;
+let pendingPlayFocus = false;
 const changingMode = ref(false);
 const {
   isPending: showModeNotice,
@@ -101,6 +102,7 @@ watch(
     if (trackId) {
       return;
     }
+    pendingPlayFocus = false;
     hideModeNotice();
     queueDialog.value?.close();
     nowPlaying.value?.close();
@@ -108,11 +110,72 @@ watch(
   { flush: "sync" },
 );
 
+function shouldSkipAutoFocus() {
+  if (
+    !import.meta.client ||
+    app.native ||
+    !track.value ||
+    app.drawerOpen ||
+    document.visibilityState !== "visible" ||
+    !document.hasFocus() ||
+    document.querySelector("dialog[open]:not([data-playback-shortcuts])")
+  ) {
+    return true;
+  }
+  const active = document.activeElement;
+  return Boolean(
+    active &&
+    ((active instanceof HTMLElement && active.isContentEditable) ||
+      active.closest(
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"], [popover]:popover-open',
+      )),
+  );
+}
+
+function focusPlayPauseButton() {
+  if (shouldSkipAutoFocus()) {
+    return;
+  }
+  if (queueDialog.value?.isOpen()) {
+    pendingPlayFocus = true;
+    return;
+  }
+  if (nowPlaying.value?.focusPlayPause()) {
+    return;
+  }
+  playPauseButton.value?.focus();
+}
+
+function handleQueueDialogClose() {
+  if (!pendingPlayFocus) {
+    return;
+  }
+  pendingPlayFocus = false;
+  if (playing.value) {
+    focusPlayPauseButton();
+  }
+}
+
+watch(
+  [playing, () => track.value?.id],
+  ([isPlaying, trackId], [wasPlaying, previousTrackId]) => {
+    if (!isPlaying) {
+      pendingPlayFocus = false;
+      return;
+    }
+    if (wasPlaying && trackId === previousTrackId) {
+      return;
+    }
+    focusPlayPauseButton();
+  },
+  { flush: "post" },
+);
+
 function toggleMute() {
   return player.setVolume(volume.value === 0 ? lastAudibleVolume : 0);
 }
 
-if (!app.native) {
+if (shortcutsEnabled) {
   useEventListener("keydown", (event) => {
     if (
       event.defaultPrevented ||
@@ -128,23 +191,20 @@ if (!app.native) {
     const step = event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight");
     if (
       !(toggle || step) ||
-      !shortcutsEnabled.value ||
       !track.value ||
       app.drawerOpen ||
-      document.visibilityState !== "visible" ||
-      !document.hasFocus()
+      document.visibilityState !== "visible"
     ) {
       return;
     }
 
-    const target = event.target;
+    const active = document.activeElement;
     if (
-      !(target instanceof Element) ||
-      (target instanceof HTMLElement && target.isContentEditable) ||
-      target.closest(
+      (active instanceof HTMLElement && active.isContentEditable) ||
+      active?.closest(
         'input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"]',
       ) ||
-      (toggle && target.closest('button, a[href], summary, [role="button"]')) ||
+      (toggle && active?.closest('button, a[href], summary, [role="button"]')) ||
       (step && document.getSelection()?.isCollapsed === false) ||
       document.querySelector("dialog[open]:not([data-playback-shortcuts])")
     ) {
@@ -282,6 +342,7 @@ async function cycleMode() {
               </template>
             </AsyncButton>
             <PlayPauseButton
+              ref="playPauseButton"
               class="btn btn-circle relative size-10 border-0 bg-neutral-content text-player-background hover:bg-neutral-content/90"
               icon-class="size-5"
               :playing="playing"
@@ -408,5 +469,6 @@ async function cycleMode() {
     :queue="queue"
     :current-track-id="track?.id"
     :playing="playing"
+    @close="handleQueueDialogClose"
   />
 </template>

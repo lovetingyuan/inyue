@@ -17,6 +17,7 @@ const props = defineProps<{
   currentTrackId?: string;
   playing: boolean;
 }>();
+const emit = defineEmits<{ close: [] }>();
 const player = usePlayerStore();
 const selecting = ref(false);
 
@@ -81,12 +82,18 @@ async function play(trackId: string) {
   }
 }
 
+function handleClose() {
+  open.value = false;
+  emit("close");
+}
+
 defineExpose({
   open: () => {
     showMusicDialog(dialog.value);
     open.value = Boolean(dialog.value?.open);
   },
   close: () => dialog.value?.close(),
+  isOpen: () => Boolean(dialog.value?.open),
 });
 </script>
 
@@ -97,7 +104,7 @@ defineExpose({
     aria-labelledby="queue-title"
     data-playback-shortcuts
     @cancel="selecting && $event.preventDefault()"
-    @close="open = false"
+    @close="handleClose"
   >
     <div
       class="modal-box safe-panel grid max-h-[75dvh] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden"

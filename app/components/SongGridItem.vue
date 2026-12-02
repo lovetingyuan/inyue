@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from "vue";
-import { FileCheck, Play } from "@lucide/vue";
+import { Check, Play } from "@lucide/vue";
 import { onLongPress, useTimeoutFn } from "@vueuse/core";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import PlayingBars from "~/components/PlayingBars.vue";
@@ -178,7 +178,7 @@ function handleContextMenu(event: MouseEvent) {
           title="已缓存"
           aria-hidden="true"
         >
-          <FileCheck class="size-3.5" />
+          <Check class="size-3.5" />
         </span>
       </span>
       <span

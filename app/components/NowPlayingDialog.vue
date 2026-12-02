@@ -58,6 +58,7 @@ const sharing = computed(() => Boolean(sharingId.value));
 const dialog = useTemplateRef("dialog");
 const modalBox = useTemplateRef("modalBox");
 const progressBar = useTemplateRef("progressBar");
+const playPauseButton = useTemplateRef("playPauseButton");
 const coverToggle = useTemplateRef<HTMLElement>("coverToggle");
 const lyricsToggle = useTemplateRef<HTMLButtonElement>("lyricsToggle");
 const dialogOpen = ref(false);
@@ -272,9 +273,18 @@ function shareCurrentTrack() {
   return shareSong(track.value);
 }
 
+function focusPlayPause() {
+  if (!dialogOpen.value || !dialog.value?.open || !contentMounted.value || !playPauseButton.value) {
+    return false;
+  }
+  playPauseButton.value.focus();
+  return true;
+}
+
 defineExpose({
   open,
   close: () => dialog.value?.close(),
+  focusPlayPause,
 });
 </script>
 
@@ -465,6 +475,7 @@ defineExpose({
               </template>
             </AsyncButton>
             <PlayPauseButton
+              ref="playPauseButton"
               class="btn btn-primary btn-circle relative size-16 shadow-lg shadow-primary/20"
               icon-class="size-7"
               :playing="playing"

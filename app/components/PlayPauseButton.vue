@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useRafFn } from "@vueuse/core";
 
 defineOptions({ name: "PlayPauseButton" });
@@ -78,6 +78,7 @@ function buildMorphPath(from: MorphShape, to: MorphShape, t: number) {
   );
 }
 
+const button = useTemplateRef<HTMLButtonElement>("button");
 const pending = ref(false);
 const progress = ref(props.playing ? 1 : 0);
 const leftPath = computed(() => buildMorphPath(PLAY_LEFT, PAUSE_LEFT, progress.value));
@@ -131,10 +132,17 @@ async function togglePlayback() {
     pending.value = false;
   }
 }
+
+function focus() {
+  button.value?.focus({ preventScroll: true });
+}
+
+defineExpose({ focus });
 </script>
 
 <template>
   <button
+    ref="button"
     type="button"
     :aria-label="label"
     :aria-busy="loading || pending"

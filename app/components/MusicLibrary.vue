@@ -20,7 +20,7 @@ import PullToRefresh from "~/components/PullToRefresh.vue";
 import { computed, onScopeDispose, ref, useTemplateRef, watch, watchEffect } from "vue";
 import { useAsyncState } from "@vueuse/core";
 import { useRouter } from "#app";
-import { CircleAlert, FileCheck, Music, Play, Search } from "@lucide/vue";
+import { Check, CircleAlert, Music, Play, Search } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import type { Song } from "~~/shared/types/library";
 import { useSongDownload } from "~/composables/useSongDownload";
@@ -403,7 +403,7 @@ async function playFirst() {
                       data-tip="已缓存"
                       aria-hidden="true"
                     >
-                      <FileCheck class="size-3 text-base-content/45" />
+                      <Check class="size-3 text-base-content/45" />
                     </span>
                   </span>
                   <span class="block truncate text-xs text-base-content/65"
