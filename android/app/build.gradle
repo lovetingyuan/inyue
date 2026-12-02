@@ -30,8 +30,8 @@ android {
     defaultConfig {
         applicationId "com.tingyuan.inyue"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 7
-        versionName "1.0.5"
+        versionCode 8
+        versionName "1.0.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     androidResources {
