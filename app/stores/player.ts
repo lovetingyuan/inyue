@@ -4,6 +4,7 @@ import { useMusicApi } from "~/composables/useMusicApi";
 import { releaseCoverObjectUrl, retainCoverObjectUrl } from "~/utils/cover-object-urls";
 import { computed, ref, shallowRef, watch } from "vue";
 import type { PluginListenerHandle } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { PlaylistPlugin, RepeatMode } from "@dwbn/capacitor-plugin-playlist";
 import {
   useDocumentVisibility,
@@ -502,7 +503,6 @@ export const usePlayerStore = defineStore("player", () => {
       }
     });
 
-    const { Capacitor, registerPlugin } = await import("@capacitor/core");
     if (Capacitor.isPluginAvailable("PlaybackProgress")) {
       nativeProgress = registerPlugin<NonNullable<typeof nativeProgress>>("PlaybackProgress");
     }

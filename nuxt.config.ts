@@ -106,7 +106,31 @@ export default defineNuxtConfig({
   },
 
   vite: {
-    plugins: [tailwindcss(), vueVitePlugin()],
+    plugins: [
+      tailwindcss(),
+      vueVitePlugin(),
+      {
+        name: "inyue:migrate-css-dev-sourcemap",
+        config(userConfig) {
+          // Nuxt still injects Vite's deprecated css.devSourcemap option on Vite 8.4+.
+          if (userConfig.css?.devSourcemap === undefined) {
+            return;
+          }
+          const cssSourcemap = userConfig.css.devSourcemap;
+          delete userConfig.css.devSourcemap;
+          if (typeof userConfig.dev?.sourcemap === "boolean") {
+            return;
+          }
+          return {
+            dev: {
+              sourcemap: {
+                css: userConfig.dev?.sourcemap?.css ?? cssSourcemap,
+              },
+            },
+          };
+        },
+      },
+    ],
   },
 
   nitro: {
