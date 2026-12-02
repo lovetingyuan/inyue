@@ -450,7 +450,10 @@ export function useCoverQuery(ids: () => readonly string[]) {
     const authState = app.native && !offline ? (session.mediaAuth ? "authed" : "pending") : "";
     return {
       key: connectionKey(coverKey(session.userId, list, authState), offline),
-      enabled: import.meta.client && Boolean(session.userId && list.length) && (!offline || Boolean(scope)),
+      enabled:
+        import.meta.client &&
+        Boolean(session.userId && list.length) &&
+        (!offline || Boolean(scope)),
       retry: 0,
       staleTime: 60 * 60 * 1000,
       query: async ({ signal }) => {

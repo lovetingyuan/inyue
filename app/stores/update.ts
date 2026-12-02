@@ -41,8 +41,8 @@ export const useUpdateStore = defineStore("update", () => {
   const hasUpdate = computed(() =>
     Boolean(
       Capacitor.isNativePlatform() &&
-        latestRelease.value &&
-        isNewerVersion(latestRelease.value.version, currentVersion.value),
+      latestRelease.value &&
+      isNewerVersion(latestRelease.value.version, currentVersion.value),
     ),
   );
 
@@ -78,11 +78,8 @@ export const useUpdateStore = defineStore("update", () => {
       return;
     }
     try {
-      const {
-        getNativeAppUpdateState,
-        isNativeAndroidUpdaterAvailable,
-        listenNativeAppUpdate,
-      } = await import("~/utils/native-app-update");
+      const { getNativeAppUpdateState, isNativeAndroidUpdaterAvailable, listenNativeAppUpdate } =
+        await import("~/utils/native-app-update");
       if (!isNativeAndroidUpdaterAvailable()) {
         return;
       }

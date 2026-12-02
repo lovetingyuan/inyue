@@ -12,7 +12,11 @@ import {
 } from "h3";
 import { hasAccountMail } from "../utils/account-mail";
 import { androidDevUserAgent, devOrigin, devPort } from "~~/shared/dev-server.mjs";
-import { mediaAuthHeader, offlineExpiryHeader, offlineOwnerHeader } from "~~/shared/offline-library";
+import {
+  mediaAuthHeader,
+  offlineExpiryHeader,
+  offlineOwnerHeader,
+} from "~~/shared/offline-library";
 
 const mailPaths = new Set([
   "/api/auth/sign-up/email",

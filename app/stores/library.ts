@@ -13,7 +13,8 @@ function countsEqual(a: Record<string, number>, b: Record<string, number>) {
   const keysA = Object.keys(a);
   const keysB = Object.keys(b);
   return (
-    keysA.length === keysB.length && keysA.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
+    keysA.length === keysB.length &&
+    keysA.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
   );
 }
 

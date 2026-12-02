@@ -888,7 +888,9 @@ export const usePlayerStore = defineStore("player", () => {
     signal?: AbortSignal,
   ) {
     const scope = session.offlineScope;
-    const byId = new Map<string, Omit<Track, "url">>(tracks.value.map((track) => [track.id, track]));
+    const byId = new Map<string, Omit<Track, "url">>(
+      tracks.value.map((track) => [track.id, track]),
+    );
     for (const song of seedSongs) {
       const previous = byId.get(song.id);
       byId.set(
@@ -1080,7 +1082,9 @@ export const usePlayerStore = defineStore("player", () => {
                     await player.addAllItems({ items: itemsToAdd });
                   }
                 }
-                await player.setRepeatMode({ mode: nativeRepeatMode(mode.value, nextOrder.length) });
+                await player.setRepeatMode({
+                  mode: nativeRepeatMode(mode.value, nextOrder.length),
+                });
               }
               tracks.value = nextTracks;
               ids.value = valid;
@@ -1191,14 +1195,13 @@ export const usePlayerStore = defineStore("player", () => {
     const previousOrder = snapshot?.order.filter((trackId) => availableMap.has(trackId));
     order.value = previousOrder?.length === valid.length ? previousOrder : arrange(valid, next);
     nativeQueueSynced = false;
-    await load(
-      next,
-      next === selected ? (snapshot?.position ?? 0) : 0,
-      autoplay,
-      signal,
-      true,
-    );
-    if (!app.offline && backgroundMissing.length && generation === ownerRevision && !signal?.aborted) {
+    await load(next, next === selected ? (snapshot?.position ?? 0) : 0, autoplay, signal, true);
+    if (
+      !app.offline &&
+      backgroundMissing.length &&
+      generation === ownerRevision &&
+      !signal?.aborted
+    ) {
       scheduleQueueSync(async () => list, sourceKey, valid);
     }
   }

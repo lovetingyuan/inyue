@@ -7,7 +7,15 @@ import PlaylistNavigation from "~/components/PlaylistNavigation.vue";
 import AccountAvatar from "~/components/AccountAvatar.vue";
 import AppUpdateDialog from "~/components/AppUpdateDialog.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { NuxtLink } from "#components";
 import { useRoute } from "#app";
 import { ArrowUpCircle, Download, Menu, Plus, Search, Settings, X } from "@lucide/vue";

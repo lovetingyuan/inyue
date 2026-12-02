@@ -38,7 +38,9 @@ try {
   const nuxt = join(dirname(require.resolve("nuxt/package.json")), "bin/nuxt.mjs");
   const capacitor = require.resolve("@capacitor/cli/bin/capacitor");
 
-  console.log(`构建正式环境 Android ${releaseBuild ? "Release" : "Debug"} APK：${productionOrigin}`);
+  console.log(
+    `构建正式环境 Android ${releaseBuild ? "Release" : "Debug"} APK：${productionOrigin}`,
+  );
   run(process.execPath, [nuxt, "generate", "--envName", "capacitor"]);
   if (environment.INYUE_SENTRY_SOURCEMAPS === "1") {
     const clientAssets = join(root, ".output-capacitor", "public", "_nuxt");

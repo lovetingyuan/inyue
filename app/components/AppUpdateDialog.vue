@@ -8,8 +8,14 @@ import { showMusicDialog } from "~/utils/music-dialog";
 defineOptions({ name: "AppUpdateDialog" });
 
 const update = useUpdateStore();
-const { currentVersion, latestRelease, downloadState, downloading, readyToInstall, isAndroidNative } =
-  storeToRefs(update);
+const {
+  currentVersion,
+  latestRelease,
+  downloadState,
+  downloading,
+  readyToInstall,
+  isAndroidNative,
+} = storeToRefs(update);
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 
 const publishedDate = computed(() => {
@@ -28,8 +34,7 @@ const isActiveReleaseState = computed(
   () =>
     Boolean(latestRelease.value) &&
     downloadState.value.status !== "idle" &&
-    (!downloadState.value.version ||
-      downloadState.value.version === latestRelease.value?.version),
+    (!downloadState.value.version || downloadState.value.version === latestRelease.value?.version),
 );
 
 const progressValue = computed(() =>
@@ -89,7 +94,9 @@ defineExpose({
       v-if="latestRelease"
       class="modal-box flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden p-0 sm:max-w-lg"
     >
-      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
+      <header
+        class="flex shrink-0 items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5"
+      >
         <div class="flex min-w-0 items-center gap-2">
           <h2 id="app-update-title" class="text-base font-bold tracking-tight">发现新版本</h2>
           <span class="badge badge-primary badge-soft badge-sm font-semibold tabular-nums">
@@ -167,7 +174,9 @@ defineExpose({
         </div>
       </div>
 
-      <footer class="safe-panel flex shrink-0 items-center justify-between gap-2 border-t border-base-300 p-3 sm:px-5">
+      <footer
+        class="safe-panel flex shrink-0 items-center justify-between gap-2 border-t border-base-300 p-3 sm:px-5"
+      >
         <button
           v-if="downloading && isAndroidNative"
           type="button"
@@ -178,12 +187,7 @@ defineExpose({
         </button>
         <button v-else type="button" class="btn btn-ghost" @click="close">关闭</button>
 
-        <button
-          v-if="downloading"
-          type="button"
-          class="btn btn-primary btn-soft"
-          @click="close"
-        >
+        <button v-if="downloading" type="button" class="btn btn-primary btn-soft" @click="close">
           后台下载
         </button>
         <button

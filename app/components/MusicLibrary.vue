@@ -31,7 +31,8 @@ import SongManagementDialog from "~/components/SongManagementDialog.vue";
 
 const gridStylesByLayout = {
   grid: {
-    container: "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-x-1.5 gap-y-2.5 sm:gap-x-2 sm:gap-y-3",
+    container:
+      "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-x-1.5 gap-y-2.5 sm:gap-x-2 sm:gap-y-3",
     skeletonCard: "gap-2",
     skeletonLine: "h-2.5",
   },
@@ -309,11 +310,7 @@ async function playFirst() {
           > -->
         </div>
         <div v-if="songs.length">
-          <ul
-            v-if="gridLayout"
-            class="grid"
-            :class="gridStylesByLayout[gridLayout].container"
-          >
+          <ul v-if="gridLayout" class="grid" :class="gridStylesByLayout[gridLayout].container">
             <SongGridItem
               v-for="song in songs"
               :key="song.id"

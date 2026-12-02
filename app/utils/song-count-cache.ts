@@ -106,10 +106,7 @@ export function buildAllSongCounts(
   return counts;
 }
 
-export function resolveSkeletonCount(
-  layout: SongLayout,
-  cachedCount: number | undefined,
-): number {
+export function resolveSkeletonCount(layout: SongLayout, cachedCount: number | undefined): number {
   if (cachedCount === undefined) {
     return defaultSkeletonCount[layout];
   }

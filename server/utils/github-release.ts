@@ -51,11 +51,7 @@ function decodeHtmlEntities(input: string): string {
 }
 
 function stripInlineTags(html: string): string {
-  return decodeHtmlEntities(
-    html
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, ""),
-  )
+  return decodeHtmlEntities(html.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n[ \t]+/g, "\n")
@@ -73,8 +69,7 @@ function parseReleaseNotesHtml(rawHtml: string): ReleaseNoteBlock[] {
   }
 
   const blocks: ReleaseNoteBlock[] = [];
-  const blockPattern =
-    /<(h[1-6]|p|ul|ol|pre|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+  const blockPattern = /<(h[1-6]|p|ul|ol|pre|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
 
   for (const match of cleaned.matchAll(blockPattern)) {
     const tag = match[1]?.toLowerCase();
@@ -217,9 +212,7 @@ function parseApkAssetFromHtml(assetsHtml: string, tag: string): ParsedApkAsset 
     return null;
   }
   return (
-    candidates.find((item) => item.name.toLowerCase() === preferredName) ??
-    candidates[0] ??
-    null
+    candidates.find((item) => item.name.toLowerCase() === preferredName) ?? candidates[0] ?? null
   );
 }
 
