@@ -60,7 +60,7 @@
     "daisyui": "^5.8.0",
     "drizzle-orm": "0.45.2",
     "h3": "^1.15.11",
-    "music-metadata": "12.5.0",
+    "music-metadata": "13.0.4",
     "nitropack": "^2.13.6",
     "nuxt": "^4.6.4",
     "pinia": "^4.1.0",

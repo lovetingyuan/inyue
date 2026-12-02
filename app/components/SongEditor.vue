@@ -134,31 +134,23 @@ async function selectAudio(event: Event) {
   reading.value = true;
   try {
     const { parseBlob, selectCover } = await import("music-metadata");
-    const { common, native } = await parseBlob(file);
-    let parsedLyricist = "";
-    for (const tags of Object.values(native)) {
-      const value: unknown = tags.find((tag) => tag.id === "TEXT" || tag.id === "TXT")?.value;
-      if (typeof value === "string") {
-        parsedLyricist = value;
-        break;
-      }
-    }
+    const { common } = await parseBlob(file);
     if (!preserveFilled) {
       form.title = common.title || form.title;
       form.artist = common.artist || "";
       form.album = common.album || "";
       form.year = common.year?.toString() || "";
-      form.composer = common.composer?.join("、") || "";
-      form.description = common.comment?.[0]?.text || "";
-      form.lyricist = parsedLyricist;
+      form.composer = common.composers?.join("、") || "";
+      form.description = common.comments?.[0]?.text || "";
+      form.lyricist = common.lyricists?.join("、") || "";
     } else {
       form.title ||= common.title || "";
       form.artist ||= common.artist || "";
       form.album ||= common.album || "";
       form.year ||= common.year?.toString() || "";
-      form.composer ||= common.composer?.join("、") || "";
-      form.description ||= common.comment?.[0]?.text || "";
-      form.lyricist ||= parsedLyricist;
+      form.composer ||= common.composers?.join("、") || "";
+      form.description ||= common.comments?.[0]?.text || "";
+      form.lyricist ||= common.lyricists?.join("、") || "";
     }
     const embedded = selectCover(common.picture);
     if (embedded && (!preserveFilled || !hasCover.value)) {
