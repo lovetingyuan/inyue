@@ -8,6 +8,7 @@ import { definePageMeta } from "#imports";
 import { NuxtLink } from "#components";
 import { useHead, useRoute, useRouter } from "#app";
 import { useQuery } from "@pinia/colada";
+import type { AuthProviders } from "~~/shared/types/auth-providers";
 import { googleLoginError, libraryReturnPath } from "~/utils/account-navigation";
 
 defineOptions({ name: "LoginPage" });
@@ -30,7 +31,12 @@ const { data: authProviders } = useQuery({
   ssrCatchError: true,
   retry: import.meta.server ? 0 : undefined,
   query: async ({ signal }) =>
-    (await request("/api/auth-providers", { retry: import.meta.server ? 1 : 0, signal }))._data,
+    (
+      await request<AuthProviders>("/api/auth-providers", {
+        retry: import.meta.server ? 1 : 0,
+        signal,
+      })
+    )._data,
 });
 
 onMounted(() => {

@@ -1,5 +1,29 @@
+diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle b/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
+index bc57500..abfcf4f 100644
+--- a/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
++++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
+@@ -9,7 +9,9 @@ buildscript {
+     }
+     dependencies {
+         classpath 'com.android.tools.build:gradle:9.4.1'
+-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20'
++        if (project == rootProject) {
++            classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20'
++        }
+     }
+ }
+ 
+@@ -83,7 +85,7 @@ dependencies {
+     testImplementation "org.json:json:20260814"
+     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+-    implementation "androidx.core:core-ktx:1.17.0"
++    implementation "androidx.core:core:${rootProject.ext.has('androidxCoreVersion') ? rootProject.ext.androidxCoreVersion : '1.19.1'}"
+ 
+     def media3Version = '1.11.1'
+     implementation "androidx.media3:media3-exoplayer:$media3Version"
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt
-index d80e4aa..69bda22 100644
+index 18b7ff9..55069ab 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt
 @@ -165,6 +165,20 @@ public class PlaylistPlugin : Plugin(), OnStatusReportListener {
@@ -24,7 +48,7 @@ index d80e4aa..69bda22 100644
      fun setPlaylistItems(call: PluginCall) {
          val items: JSArray = call.getArray("items")
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
-index 500feb9..973ca64 100644
+index 0f9612d..c89e602 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
 @@ -40,10 +40,20 @@ class PlaylistManager(private val application: Application) {
@@ -78,7 +102,7 @@ index 500feb9..973ca64 100644
              }
              playbackStatusListener.get()?.onNativeTrackChanged(
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
-index 38af3b3..7a3ef60 100644
+index 7796648..88a009b 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
 @@ -26,13 +26,35 @@ object PlaylistPlaybackPolicy {
@@ -145,7 +169,7 @@ index ae15c9c..a1fde31 100644
      rate: number;
  }
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.d.ts b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.d.ts
-index aef7b62..4b906eb 100644
+index 6395d87..61216db 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.d.ts
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.d.ts
 @@ -1,11 +1,12 @@
@@ -171,7 +195,7 @@ index aef7b62..4b906eb 100644
      setPlaybackVolume(options: SetPlaybackVolumeOptions): Promise<void>;
      startDownload(_options: StartDownloadOptions): Promise<{
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
-index ccb70ee..c2ac605 100644
+index a9bf11e..ea5925f 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
 @@ -39,6 +39,7 @@ export class PlaylistWeb extends WebPlugin {
@@ -182,7 +206,7 @@ index ccb70ee..c2ac605 100644
          this.options = {};
          this.currentTrack = null;
          this.lastState = 'stopped';
-@@ -231,6 +232,15 @@ export class PlaylistWeb extends WebPlugin {
+@@ -232,6 +233,15 @@ export class PlaylistWeb extends WebPlugin {
      }
      setLoop(options) {
          this.loop = options.loop;
@@ -198,7 +222,7 @@ index ccb70ee..c2ac605 100644
          return Promise.resolve();
      }
      setOptions(options) {
-@@ -447,9 +457,19 @@ export class PlaylistWeb extends WebPlugin {
+@@ -448,9 +458,19 @@ export class PlaylistWeb extends WebPlugin {
              this.audio.addEventListener('ended', () => {
                  this.clearStalled();
                  this.updateStatus(RmxAudioStatusMessage.RMXSTATUS_COMPLETED, this.getCurrentTrackStatus('stopped'));

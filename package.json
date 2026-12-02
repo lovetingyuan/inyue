@@ -32,16 +32,16 @@
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",
-    "@capacitor/android": "^8.6.0",
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/camera": "latest",
-    "@capacitor/core": "latest",
-    "@capacitor/network": "^8.0.1",
-    "@capacitor/share": "^8.0.3",
-    "@capacitor/splash-screen": "latest",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/camera": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/network": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
     "@capawesome/capacitor-clipboard": "0.1.3",
-    "@capgo/capacitor-social-login": "8.7.10",
-    "@dwbn/capacitor-plugin-playlist": "8.4.3",
+    "@capgo/capacitor-social-login": "9.0.0",
+    "@dwbn/capacitor-plugin-playlist": "8.4.11",
     "@lucide/vue": "^1.72.0",
     "@nuxtjs/better-auth": "0.3.16",
     "@pinia/colada": "^2.0.0",
@@ -69,7 +69,7 @@
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "latest",
+    "@capacitor/cli": "^9.0.0",
     "@nuxtjs/critters": "^0.10.1",
     "@sentry/vite-plugin": "5.4.1",
     "@types/node": "^26.6.6",
@@ -81,6 +81,15 @@
     "vite-plugin-dom-source": "^1.0.2",
     "vue-tsc": "^3.3.14",
     "wrangler": "^4.160.0"
+  },
+  "overrides": {
+    "@aparajita/capacitor-secure-storage": {
+      "@capacitor/android": "$@capacitor/android",
+      "@capacitor/app": "$@capacitor/app",
+      "@capacitor/core": "$@capacitor/core",
+      "@capacitor/ios": "^9.0.0",
+      "@capacitor/keyboard": "^9.0.0"
+    }
   },
   "engines": {
     "node": "^24.15.0 || >=26.0.0"

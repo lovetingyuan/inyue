@@ -12,6 +12,9 @@ export default {
     : {}),
   loggingBehavior: "none",
   plugins: {
+    SystemBars: {
+      insetsHandling: "css",
+    },
     SocialLogin: {
       providers: {
         google: true,

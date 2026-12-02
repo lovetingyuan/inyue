@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -25,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeThemePlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         configureWebView();
         applyTheme();
     }
