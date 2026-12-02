@@ -15,7 +15,7 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import { ChevronDown, Share2, SkipBack, SkipForward, Volume2, VolumeX } from "@lucide/vue";
+import { ChevronDown, Info, Share2, SkipBack, SkipForward, Volume2, VolumeX } from "@lucide/vue";
 import { useTimeoutFn } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import { useSongDownload } from "~/composables/useSongDownload";
@@ -44,6 +44,7 @@ defineProps<{
 const emit = defineEmits<{
   cycleMode: [];
   refreshQueue: [];
+  details: [];
 }>();
 
 const transitionState = defineModel<NowPlayingTransitionState>("transitionState", {
@@ -409,17 +410,29 @@ defineExpose({
               </div>
             </div>
           </div>
-          <div class="min-w-0 mt-4">
-            <p
-              class="w-fit max-w-full truncate text-[clamp(1.375rem,5vw,1.625rem)] leading-tight font-bold tracking-tight"
-              :title="track.title"
-              :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'title')"
-            >
-              {{ track.title }}
-            </p>
-            <p class="mt-1 flex items-baseline gap-2 text-sm text-base-content/70">
+          <div class="mt-4 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <p
+                class="w-fit min-w-0 max-w-full truncate text-[clamp(1.375rem,5vw,1.625rem)] leading-tight font-bold tracking-tight"
+                :title="track.title"
+                :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'title')"
+              >
+                {{ track.title }}
+              </p>
+              <button
+                type="button"
+                class="btn btn-ghost btn-circle btn-sm shrink-0 text-base-content/70 [@media(hover:hover)]:hover:text-base-content"
+                aria-label="查看歌曲详情"
+                aria-haspopup="dialog"
+                title="查看歌曲详情"
+                @click="emit('details')"
+              >
+                <Info class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+              </button>
+            </div>
+            <p class="mt-2 flex items-baseline gap-2 text-sm text-base-content/70">
               <span class="truncate">
-                {{ track.artist }}<template v-if="track.album"> · {{ track.album }}</template>
+                {{ track.artist }}<template v-if="track.album"> · 《{{ track.album }}》</template>
               </span>
               <span v-if="track.year != null" class="shrink-0 tabular-nums">
                 <span class="mr-1" aria-hidden="true">·</span>

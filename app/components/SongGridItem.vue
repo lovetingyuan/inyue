@@ -24,9 +24,9 @@ const props = defineProps<{
 }>();
 
 const sizesByLayout = {
-  grid: { title: "text-xs", playback: "size-7" },
-  "grid-medium": { title: "text-sm", playback: "size-9" },
-  "grid-large": { title: "text-base", playback: "size-11" },
+  grid: { contentGap: "gap-2", title: "text-xs", playback: "size-7" },
+  "grid-medium": { contentGap: "gap-2.5", title: "text-sm", playback: "size-9" },
+  "grid-large": { contentGap: "gap-3", title: "text-base", playback: "size-11" },
 };
 
 const emit = defineEmits<{
@@ -141,7 +141,8 @@ function handleContextMenu(event: MouseEvent) {
   >
     <button
       type="button"
-      class="group flex w-full cursor-pointer flex-col gap-1.5 rounded-lg text-center disabled:cursor-default"
+      class="group flex w-full cursor-pointer flex-col rounded-lg text-center disabled:cursor-default"
+      :class="sizesByLayout[layout].contentGap"
       :aria-label="`播放 ${song.title}`"
       :aria-busy="playbackLoading && active"
       :aria-current="active ? 'true' : undefined"

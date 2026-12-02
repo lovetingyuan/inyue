@@ -24,13 +24,12 @@ const isDev = import.meta.dev;
 const app = useAppStore();
 const library = useLibraryStore();
 const update = useUpdateStore();
-const { drawerOpen, offline } = storeToRefs(app);
+const { drawerOpen, offline, native } = storeToRefs(app);
 const { search, term, searchOpen } = storeToRefs(library);
 const { account, userId } = storeToRefs(useSessionStore());
 usePlaylistQuery();
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 48rem)", { ssrWidth: 0 });
-const visibility = useDocumentVisibility();
 const updateBadgeLabel = computed(() => {
   if (update.downloading) {
     return update.downloadState.percent >= 0 ? `${update.downloadState.percent}%` : "下载中";
@@ -93,7 +92,9 @@ onClickOutside(
 );
 
 onMounted(() => {
-  void update.init();
+  if (native.value) {
+    void update.init();
+  }
   if (!drawerRoot.value || !drawerSide.value || !drawerOverlay.value || !drawerAside.value) {
     return;
   }
@@ -154,11 +155,14 @@ watch(
   },
   { flush: "post" },
 );
-watch(visibility, (state) => {
-  if (state === "visible") {
-    void update.checkForUpdate();
-  }
-});
+if (native.value) {
+  const visibility = useDocumentVisibility();
+  watch(visibility, (state) => {
+    if (state === "visible") {
+      void update.checkForUpdate();
+    }
+  });
+}
 </script>
 
 <template>
@@ -200,7 +204,7 @@ watch(visibility, (state) => {
             inYue <small v-if="isDev" class="text-xs font-medium text-base-content/65">dev</small>
           </span>
           <button
-            v-if="update.hasUpdate"
+            v-if="native && update.hasUpdate"
             type="button"
             class="badge badge-primary badge-soft badge-sm shrink-0 cursor-pointer gap-1 border border-primary/25 font-medium hover:bg-primary/20"
             :aria-label="`发现新版本 v${update.latestRelease?.version}，查看更新详情`"
@@ -290,7 +294,7 @@ watch(visibility, (state) => {
               </span>
             </NuxtLink>
             <button
-              v-if="update.hasUpdate"
+              v-if="native && update.hasUpdate"
               type="button"
               class="badge badge-primary badge-soft badge-sm shrink-0 cursor-pointer gap-1 border border-primary/25 font-medium hover:bg-primary/20"
               :aria-label="`发现新版本 v${update.latestRelease?.version}，查看更新详情`"
@@ -353,6 +357,6 @@ watch(visibility, (state) => {
       </aside>
     </div>
     <PlaylistEditorDialog :key="userId" ref="playlistEditor" />
-    <AppUpdateDialog ref="updateDialog" />
+    <AppUpdateDialog v-if="native" ref="updateDialog" />
   </div>
 </template>

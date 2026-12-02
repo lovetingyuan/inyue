@@ -6,9 +6,9 @@ import { useCoverQuery, useSongDetailsState } from "~/composables/useLibraryQuer
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed } from "vue";
 import { X } from "@lucide/vue";
-import type { Song } from "~~/shared/types/library";
+import type { SongDetailsPreview } from "~~/shared/types/library";
 
-const props = defineProps<{ initialSong: Song; initialCoverUrl?: string }>();
+const props = defineProps<{ initialSong: SongDetailsPreview; initialCoverUrl?: string }>();
 const { data: details, error: queryError, asyncStatus } = useSongDetailsState();
 const song = computed(() => details.value ?? props.initialSong);
 const app = useAppStore();
@@ -66,7 +66,7 @@ const emit = defineEmits<{ close: [] }>();
         <X class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
       </button>
       <div class="flex items-center gap-3.5 pr-10 sm:gap-4">
-        <MusicArtwork :src="coverUrl" class="w-18 shadow-md sm:w-22" />
+        <MusicArtwork :src="coverUrl" zoomable class="w-18 shadow-md sm:w-22" />
         <div class="min-w-0 select-text">
           <h2
             class="line-clamp-2 wrap-anywhere text-xl leading-tight font-bold tracking-tight sm:text-2xl"

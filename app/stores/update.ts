@@ -40,7 +40,9 @@ export const useUpdateStore = defineStore("update", () => {
 
   const hasUpdate = computed(() =>
     Boolean(
-      latestRelease.value && isNewerVersion(latestRelease.value.version, currentVersion.value),
+      Capacitor.isNativePlatform() &&
+        latestRelease.value &&
+        isNewerVersion(latestRelease.value.version, currentVersion.value),
     ),
   );
 
@@ -95,7 +97,7 @@ export const useUpdateStore = defineStore("update", () => {
   }
 
   async function checkForUpdate(force = false) {
-    if (!import.meta.client || app.offline || checking.value) {
+    if (!import.meta.client || !Capacitor.isNativePlatform() || app.offline || checking.value) {
       return;
     }
     if (!force && lastCheckedAt > 0 && Date.now() - lastCheckedAt < checkCooldownMs) {
@@ -118,7 +120,7 @@ export const useUpdateStore = defineStore("update", () => {
   }
 
   async function init() {
-    if (!import.meta.client || initialized) {
+    if (!import.meta.client || !Capacitor.isNativePlatform() || initialized) {
       return;
     }
     initialized = true;
@@ -129,6 +131,9 @@ export const useUpdateStore = defineStore("update", () => {
   }
 
   async function downloadUpdate() {
+    if (!Capacitor.isNativePlatform()) {
+      return;
+    }
     const release = latestRelease.value;
     if (!release?.apkUrl) {
       return;
@@ -203,7 +208,7 @@ export const useUpdateStore = defineStore("update", () => {
     }
   }
 
-  if (import.meta.client) {
+  if (import.meta.client && Capacitor.isNativePlatform()) {
     watch(
       () => app.offline,
       (isOffline) => {

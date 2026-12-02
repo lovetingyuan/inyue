@@ -30,6 +30,12 @@ export interface SongDetails extends Song {
   playlistIds: string[];
 }
 
+export type SongDetailsPreview = Pick<
+  Song,
+  "id" | "title" | "artist" | "album" | "year" | "coverId"
+> &
+  Partial<Pick<Song, "lyricist" | "composer" | "description">>;
+
 export interface AccountProfile {
   id: string;
   name: string;

@@ -27,9 +27,10 @@ import { storeToRefs } from "pinia";
 import { appName } from "~~/shared/app-brand";
 import { getNowPlayingTransitionStyle } from "~/utils/now-playing-transition";
 import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
-import type { PlaybackMode } from "~~/shared/types/library";
+import type { PlaybackMode, SongDetailsPreview } from "~~/shared/types/library";
 
 defineOptions({ name: "LibraryPlayer" });
+const emit = defineEmits<{ details: [song: SongDetailsPreview, coverUrl?: string] }>();
 
 const app = useAppStore();
 const player = usePlayerStore();
@@ -399,6 +400,7 @@ async function cycleMode() {
     :toggle-mute="toggleMute"
     @refresh-queue="refreshQueue()"
     @cycle-mode="cycleMode"
+    @details="track && emit('details', track, coverUrl)"
   />
   <PlaybackQueueDialog
     ref="queueDialog"

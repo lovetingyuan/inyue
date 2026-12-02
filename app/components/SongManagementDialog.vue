@@ -16,7 +16,11 @@ import {
   shallowRef,
   useTemplateRef,
 } from "vue";
-import type { Song, SongDetails as SongDetailsData } from "~~/shared/types/library";
+import type {
+  Song,
+  SongDetails as SongDetailsData,
+  SongDetailsPreview,
+} from "~~/shared/types/library";
 
 const SongEditor = defineAsyncComponent(() => import("~/components/SongEditor.vue"));
 
@@ -29,6 +33,8 @@ const dialog = useTemplateRef("dialog");
 const songEditor = useTemplateRef("songEditor");
 const playlistPicker = useTemplateRef("playlistPicker");
 const editing = shallowRef<Song>();
+const detailSong = shallowRef<SongDetailsPreview>();
+const detailCoverUrl = ref<string>();
 const selectedSong = shallowRef<SongDetailsData>();
 const targetSong = computed(() => details.value ?? selectedSong.value);
 const panel = ref<"song" | "details" | "delete">();
@@ -38,13 +44,18 @@ const dialogError = ref("");
 
 function closePanel() {
   panel.value = undefined;
+  detailSong.value = undefined;
+  detailCoverUrl.value = undefined;
   selectedSong.value = undefined;
   editing.value = undefined;
   library.songId = undefined;
 }
 
-async function open(song: SongDetailsData) {
-  selectedSong.value = song;
+async function open(song: SongDetailsPreview, coverUrl?: string) {
+  detailSong.value = song;
+  detailCoverUrl.value = coverUrl;
+  selectedSong.value = undefined;
+  editing.value = undefined;
   library.songId = song.id;
   dialogError.value = "";
   panel.value = "details";
@@ -56,6 +67,8 @@ async function openEdit(song: SongDetailsData) {
   if (app.offline) {
     return;
   }
+  detailSong.value = undefined;
+  detailCoverUrl.value = undefined;
   selectedSong.value = song;
   editing.value = song;
   library.songId = song.id;
@@ -69,6 +82,8 @@ async function openPlaylists(song: SongDetailsData) {
   if (app.offline) {
     return;
   }
+  detailSong.value = undefined;
+  detailCoverUrl.value = undefined;
   selectedSong.value = song;
   editing.value = undefined;
   library.songId = song.id;
@@ -82,6 +97,8 @@ async function openDelete(song: SongDetailsData) {
   if (app.offline) {
     return;
   }
+  detailSong.value = undefined;
+  detailCoverUrl.value = undefined;
   selectedSong.value = song;
   editing.value = undefined;
   library.songId = song.id;
@@ -137,9 +154,11 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
         @saved="dialog?.close()"
       />
       <SongDetails
-        v-else-if="panel === 'details' && selectedSong"
-        :initial-song="selectedSong"
-        :initial-cover-url="selectedSong.coverId ? coverUrls[selectedSong.coverId] : undefined"
+        v-else-if="panel === 'details' && detailSong"
+        :initial-song="detailSong"
+        :initial-cover-url="
+          detailCoverUrl ?? (detailSong.coverId ? coverUrls[detailSong.coverId] : undefined)
+        "
         @close="dialog?.close()"
       />
       <div v-else-if="panel === 'delete'" class="grid gap-3">

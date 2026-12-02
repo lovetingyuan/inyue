@@ -29,10 +29,24 @@ import SongActionMenu from "~/components/SongActionMenu.vue";
 import SongGridItem from "~/components/SongGridItem.vue";
 import SongManagementDialog from "~/components/SongManagementDialog.vue";
 
-const gridColumnsByLayout = {
-  grid: "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))]",
-  "grid-medium": "grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))]",
-  "grid-large": "grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))]",
+const gridStylesByLayout = {
+  grid: {
+    container: "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-x-1.5 gap-y-2.5 sm:gap-x-2 sm:gap-y-3",
+    skeletonCard: "gap-2",
+    skeletonLine: "h-2.5",
+  },
+  "grid-medium": {
+    container:
+      "grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-x-2 gap-y-3 sm:gap-x-2.5 sm:gap-y-3.5",
+    skeletonCard: "gap-2.5",
+    skeletonLine: "h-3",
+  },
+  "grid-large": {
+    container:
+      "grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-x-2.5 gap-y-3.5 sm:gap-x-3 sm:gap-y-4",
+    skeletonCard: "gap-3",
+    skeletonLine: "h-3.5",
+  },
 };
 
 const library = useLibraryStore();
@@ -210,14 +224,25 @@ async function playFirst() {
           <div
             v-if="skeletonCount && gridLayout"
             aria-hidden="true"
-            class="grid gap-1.5 sm:gap-2"
-            :class="gridColumnsByLayout[gridLayout]"
+            class="grid"
+            :class="gridStylesByLayout[gridLayout].container"
           >
-            <div v-for="card in skeletonCount" :key="card" class="flex flex-col gap-1.5 p-1">
+            <div
+              v-for="card in skeletonCount"
+              :key="card"
+              class="flex flex-col p-1"
+              :class="gridStylesByLayout[gridLayout].skeletonCard"
+            >
               <span class="skeleton aspect-square w-full rounded-lg" />
               <div class="space-y-1">
-                <span class="skeleton mx-auto block h-2.5 w-4/5" />
-                <span class="skeleton mx-auto block h-2.5 w-3/5" />
+                <span
+                  class="skeleton mx-auto block w-4/5"
+                  :class="gridStylesByLayout[gridLayout].skeletonLine"
+                />
+                <span
+                  class="skeleton mx-auto block w-3/5"
+                  :class="gridStylesByLayout[gridLayout].skeletonLine"
+                />
               </div>
             </div>
           </div>
@@ -239,6 +264,13 @@ async function playFirst() {
               <span class="skeleton mr-2 hidden h-3 w-8 shrink-0 sm:block" />
               <span class="skeleton size-4 shrink-0 rounded-full" />
             </div>
+          </div>
+          <div
+            v-else
+            aria-hidden="true"
+            class="grid justify-items-center py-12 text-base-content/65"
+          >
+            <span class="loading loading-spinner loading-md" />
           </div>
         </div>
         <div
@@ -279,8 +311,8 @@ async function playFirst() {
         <div v-if="songs.length">
           <ul
             v-if="gridLayout"
-            class="grid gap-1.5 sm:gap-2"
-            :class="gridColumnsByLayout[gridLayout]"
+            class="grid"
+            :class="gridStylesByLayout[gridLayout].container"
           >
             <SongGridItem
               v-for="song in songs"
@@ -418,7 +450,7 @@ async function playFirst() {
       </PullToRefresh>
     </section>
     <slot />
-    <LibraryPlayer />
+    <LibraryPlayer @details="(song, coverUrl) => songManagement?.open(song, coverUrl)" />
     <SongManagementDialog ref="songManagement" :cover-urls="coverUrls" />
   </div>
 </template>
