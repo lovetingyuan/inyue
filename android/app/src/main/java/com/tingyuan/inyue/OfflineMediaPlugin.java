@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
@@ -35,6 +36,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -72,6 +75,7 @@ public class OfflineMediaPlugin extends Plugin {
     private final Object safCacheLock = new Object();
     private final Object legacyMigrationLock = new Object();
     private final Map<String, PendingExport> pendingExports = new ConcurrentHashMap<>();
+    private File privateMediaDir;
     private String cachedTreeUri;
     private String cachedOwnerKey;
     private String cachedScopeDocId;
@@ -126,6 +130,22 @@ public class OfflineMediaPlugin extends Plugin {
             this.rootDocId = rootDocId;
             this.scopeDocId = scopeDocId;
             this.entries = entries;
+        }
+    }
+
+    @Override
+    public void load() {
+        Context context = getContext();
+        File previousDir = new File(context.getNoBackupFilesDir(), "inyue-media");
+        // The Capacitor file proxy can only serve this media from a supported app directory.
+        privateMediaDir = new File(context.getFilesDir(), "inyue-media");
+        if (previousDir.isDirectory()) {
+            try {
+                Files.move(previousDir.toPath(), privateMediaDir.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException error) {
+                Log.w("OfflineMedia", "Could not migrate the private media cache", error);
+                privateMediaDir = previousDir;
+            }
         }
     }
 
@@ -1411,7 +1431,7 @@ public class OfflineMediaPlugin extends Plugin {
     }
 
     private File privateScopeDir(String ownerKey) {
-        return new File(getContext().getNoBackupFilesDir(), "inyue-media/" + ownerKey);
+        return new File(privateMediaDir, ownerKey);
     }
 
     private File legacyCacheDir(String legacyScope) {
