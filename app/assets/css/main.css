@@ -403,6 +403,11 @@ body {
   transition: none !important;
 }
 
+.modal[data-vt-active] .aura-dual::before,
+.modal[data-vt-active] .aura-dual::after {
+  animation-play-state: paused;
+}
+
 @keyframes now-playing-panel-in {
   from {
     translate: 0 100%;

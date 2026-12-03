@@ -23,7 +23,6 @@ import { useSongShare } from "~/composables/useSongShare";
 import {
   canStartNowPlayingTransition,
   getNowPlayingTransitionStyle,
-  waitForArtworkDecode,
 } from "~/utils/now-playing-transition";
 import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
 import type { Component } from "vue";
@@ -70,11 +69,10 @@ const hasLyrics = computed(() =>
 const showLyrics = ref(false);
 const animateFlip = ref(false);
 const flipping = ref(false);
-const useFlipStage = computed(() => hasLyrics.value && (!vtActive.value || showLyrics.value));
+const useFlipStage = computed(() => hasLyrics.value && (showLyrics.value || flipping.value));
 const showCoverAura = computed(
   () =>
     contentMounted.value &&
-    !vtActive.value &&
     playing.value &&
     (!(hasLyrics.value && showLyrics.value) || flipping.value),
 );
@@ -83,19 +81,29 @@ const scrubbing = computed(() => progressBar.value?.scrubbing ?? false);
 const { start: scheduleUnmount, stop: cancelUnmount } = useTimeoutFn(finishClose, 350, {
   immediate: false,
 });
+const { start: scheduleLyrics, stop: cancelLyrics } = useTimeoutFn(
+  () => void flipLyrics(document.activeElement === coverToggle.value),
+  600,
+  { immediate: false },
+);
 
 function resetLyricsView() {
   animateFlip.value = false;
   flipping.value = false;
-  showLyrics.value = hasLyrics.value;
+  showLyrics.value = false;
 }
 
-async function toggleLyrics(event: MouseEvent) {
-  if (!hasLyrics.value || vtActive.value) {
+function toggleLyrics(event: MouseEvent) {
+  cancelLyrics();
+  void flipLyrics(
+    event.currentTarget instanceof HTMLElement && event.currentTarget.matches(":focus-visible"),
+  );
+}
+
+async function flipLyrics(restoreFocus: boolean) {
+  if (!dialog.value?.open || !hasLyrics.value || vtActive.value) {
     return;
   }
-  const restoreFocus =
-    event.currentTarget instanceof HTMLElement && event.currentTarget.matches(":focus-visible");
   animateFlip.value = true;
   flipping.value = true;
   showLyrics.value = !showLyrics.value;
@@ -113,7 +121,16 @@ function handleFlipTransitionEnd(event: TransitionEvent) {
   }
 }
 
-watch([() => track.value?.id, hasLyrics], resetLyricsView, { immediate: true });
+watch([() => track.value?.id, hasLyrics], resetLyricsView);
+watch(
+  [dialogOpen, vtActive, () => track.value?.id, hasLyrics],
+  ([open, transitioning, , lyricsAvailable]) => {
+    cancelLyrics();
+    if (open && !transitioning && lyricsAvailable) {
+      scheduleLyrics();
+    }
+  },
+);
 
 function resetTransition() {
   vtActive.value = false;
@@ -146,41 +163,34 @@ async function open() {
     return;
   }
   cancelUnmount();
+  resetLyricsView();
+  contentMounted.value = true;
   if (!track.value || !canStartNowPlayingTransition()) {
-    resetLyricsView();
-    contentMounted.value = true;
     dialogOpen.value = true;
     showMusicDialog(dialog.value);
     return;
   }
 
-  const includeCover = !hasLyrics.value;
   vtActive.value = true;
   document.documentElement.dataset.vtNowPlaying = "";
-  transitionState.value = { target: "player", includeCover };
+  transitionState.value = { target: "player", includeCover: true };
   await nextTick();
 
-  if (!track.value || dialog.value?.open) {
+  if (!dialog.value || !track.value || dialog.value.open) {
+    finishClose();
     resetTransition();
     return;
   }
 
   try {
     const transition = document.startViewTransition(async () => {
-      transitionState.value = { target: "dialog", includeCover };
-      resetLyricsView();
-      contentMounted.value = true;
+      transitionState.value = { target: "dialog", includeCover: true };
       dialogOpen.value = true;
       showMusicDialog(dialog.value);
       await nextTick();
-      if (includeCover) {
-        await waitForArtworkDecode(modalBox.value);
-      }
     });
     await transition.finished;
   } catch {
-    resetLyricsView();
-    contentMounted.value = true;
     dialogOpen.value = true;
     showMusicDialog(dialog.value);
   } finally {
@@ -197,8 +207,7 @@ async function requestClose() {
     return;
   }
 
-  const includeCover = !(hasLyrics.value && showLyrics.value);
-  progressBar.value?.resetPreview();
+  const includeCover = !showLyrics.value && !flipping.value;
   cancelUnmount();
   vtActive.value = true;
   document.documentElement.dataset.vtNowPlaying = "";
@@ -213,6 +222,7 @@ async function requestClose() {
   try {
     const transition = document.startViewTransition(async () => {
       transitionState.value = { target: "player", includeCover };
+      progressBar.value?.resetPreview();
       dialogOpen.value = false;
       contentMounted.value = false;
       resetLyricsView();
@@ -300,7 +310,7 @@ defineExpose({
   >
     <div
       ref="modalBox"
-      class="modal-box safe-panel flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none bg-base-100 bg-linear-to-b from-primary/10 to-transparent to-70% p-0 sm:h-auto sm:max-h-[90dvh] sm:w-md sm:rounded-box"
+      class="modal-box safe-panel flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none bg-base-100 bg-linear-to-b from-primary/20 to-transparent to-70% p-0 sm:h-auto sm:max-h-[90dvh] sm:w-md sm:rounded-box"
       :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'panel')"
       @transitionend="handleBoxTransitionEnd"
     >
@@ -351,7 +361,7 @@ defineExpose({
               :class="[
                 useFlipStage && 'transform-3d',
                 flipping && 'will-change-transform',
-                animateFlip && !vtActive
+                animateFlip
                   ? 'transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]'
                   : 'transition-none',
                 useFlipStage && showLyrics ? 'rotate-y-180' : useFlipStage && 'rotate-y-0',
@@ -385,7 +395,6 @@ defineExpose({
                   >
                     <span class="inline-grid w-full align-top [@media(hover:hover)]:hover-3d">
                       <MusicArtwork
-                        data-now-playing-cover
                         eager
                         :src="coverUrl"
                         :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'cover')"

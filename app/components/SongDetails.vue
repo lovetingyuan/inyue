@@ -10,6 +10,7 @@ import type { SongDetailsPreview } from "~~/shared/types/library";
 
 const props = defineProps<{ initialSong: SongDetailsPreview; initialCoverUrl?: string }>();
 const { data: details, error: queryError, asyncStatus } = useSongDetailsState();
+const loading = computed(() => !details.value && asyncStatus.value === "loading");
 const song = computed(() => details.value ?? props.initialSong);
 const app = useAppStore();
 const covers = useCoverQuery(() => (song.value.coverId ? [song.value.coverId] : []));
@@ -44,9 +45,10 @@ const credits = computed(() => {
     ...(composer ? [{ label: "作曲", value: composer }] : []),
   ];
 });
-const descriptionSegments = computed(() =>
-  song.value.description ? linkifyText(song.value.description) : [],
-);
+const descriptionSegments = computed(() => {
+  const description = song.value.description;
+  return description?.trim() ? linkifyText(description) : [];
+});
 const emit = defineEmits<{ close: [] }>();
 </script>
 
@@ -85,8 +87,20 @@ const emit = defineEmits<{ close: [] }>();
         </div>
       </div>
     </header>
+    <div role="status">
+      <div v-if="loading" class="flex justify-center py-8">
+        <span class="loading loading-spinner loading-sm" aria-hidden="true" />
+        <span class="sr-only">正在加载歌曲详情…</span>
+      </div>
+      <p
+        v-else-if="!error && !credits.length && !descriptionSegments.length"
+        class="px-4 py-6 text-center text-sm text-base-content/70 sm:px-6"
+      >
+        暂无歌曲详情
+      </p>
+    </div>
     <div
-      v-if="credits.length || song.description"
+      v-if="credits.length || descriptionSegments.length"
       class="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6"
     >
       <dl v-if="credits.length" class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
@@ -99,7 +113,7 @@ const emit = defineEmits<{ close: [] }>();
           <dd class="wrap-anywhere font-medium select-text">{{ credit.value }}</dd>
         </div>
       </dl>
-      <section v-if="song.description">
+      <section v-if="descriptionSegments.length">
         <h3 class="mb-1 text-xs font-semibold text-base-content/65">简介</h3>
         <p
           class="select-text text-sm/relaxed wrap-anywhere whitespace-pre-wrap text-base-content/85"

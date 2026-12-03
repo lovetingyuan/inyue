@@ -176,7 +176,7 @@ if (native.value) {
 <template>
   <div
     ref="drawerRoot"
-    class="drawer app-height mx-auto max-w-[100rem] grid-rows-[minmax(0,1fr)] md:drawer-open"
+    class="drawer app-height mx-auto max-w-[120rem] grid-rows-[minmax(0,1fr)] md:drawer-open"
   >
     <input
       id="music-drawer"

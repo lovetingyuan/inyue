@@ -35,16 +35,3 @@ export function canStartNowPlayingTransition() {
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
-
-export async function waitForArtworkDecode(container: HTMLElement | null, timeoutMs = 100) {
-  const image = container?.querySelector<HTMLImageElement>("[data-now-playing-cover] img");
-  if (!image) {
-    return;
-  }
-  await Promise.race([
-    image.decode().catch(() => undefined),
-    new Promise<void>((resolve) => {
-      window.setTimeout(resolve, timeoutMs);
-    }),
-  ]);
-}

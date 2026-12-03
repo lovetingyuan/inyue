@@ -4,6 +4,8 @@ import { onBeforeRouteLeave } from "vue-router";
 import { useTemplateRef } from "vue";
 import { useHead, useRouter } from "#app";
 import { ArrowLeft } from "@lucide/vue";
+import { Capacitor } from "@capacitor/core";
+import { useEventListener } from "@vueuse/core";
 defineOptions({ name: "NewSong" });
 
 const router = useRouter();
@@ -19,6 +21,11 @@ function leave() {
 }
 
 onBeforeRouteLeave(() => !editor.value?.busy);
+useEventListener(
+  () => (import.meta.client && editor.value?.busy && !Capacitor.isNativePlatform() ? window : null),
+  "beforeunload",
+  (event) => event.preventDefault(),
+);
 </script>
 
 <template>
