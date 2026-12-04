@@ -32,6 +32,7 @@ export const playlists = sqliteTable("playlist", {
   ownerId: text("owner_id").notNull(),
   name: text().notNull(),
   coverId: text("cover_id"),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: integer("created_at").notNull(),
 });
 

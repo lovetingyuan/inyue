@@ -1,7 +1,14 @@
 import { Capacitor } from "@capacitor/core";
-import type { Playlist, Song, SongDetails, SongPage } from "~~/shared/types/library";
+import type {
+  Playlist,
+  PlaylistSummary,
+  Song,
+  SongDetails,
+  SongPage,
+} from "~~/shared/types/library";
 import { offlineSessionKey } from "~~/shared/offline-library";
 import type { OfflineAccount, OfflineState } from "~/types/offline-library";
+import { buildAllSongCounts } from "~/utils/song-count-cache";
 
 export const offlineMaxAge = 30 * 86_400_000;
 
@@ -144,11 +151,31 @@ export function saveOfflinePlaylists(scope: string, items: Playlist[]) {
   });
 }
 
-export async function readOfflinePlaylists(scope: string) {
-  const data = await withOfflineStore(scope, "readonly", (store) =>
-    idbResult<StoredPlaylists | undefined>(store.get(`${scope}/playlists`)),
+export async function readOfflinePlaylists(scope: string): Promise<PlaylistSummary> {
+  const result = await withOfflineStore(scope, "readonly", async (store) => {
+    const [storedPlaylists, storedSongs] = await Promise.all([
+      idbResult<StoredPlaylists | undefined>(store.get(`${scope}/playlists`)),
+      idbResult<StoredSong[]>(store.getAll(scopedKeys(songKey(scope, "")))),
+    ]);
+    return { storedPlaylists, storedSongs };
+  });
+  const now = Date.now();
+  const playlists =
+    result?.storedPlaylists && result.storedPlaylists.expires > now
+      ? result.storedPlaylists.items
+      : [];
+  const songs = (result?.storedSongs ?? []).flatMap(({ song, expires }) =>
+    expires > now ? [song] : [],
   );
-  return data && data.expires > Date.now() ? data.items : [];
+  const counts = buildAllSongCounts(
+    songs,
+    playlists.map(({ id }) => id),
+  );
+  return {
+    items: playlists.map((item) => ({ ...item, songCount: counts[item.id] ?? 0 })),
+    allCount: counts.all ?? 0,
+    defaultCount: counts.default ?? 0,
+  };
 }
 
 export async function readOfflineSong(scope: string, id: string) {

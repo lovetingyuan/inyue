@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   SONG_NOT_FOUND: "歌曲已不存在。",
   PLAYLIST_NOT_FOUND: "歌单已不存在。",
   PLAYLIST_NAME_TAKEN: "歌单名称已存在。",
+  PLAYLIST_ORDER_TARGET_NOT_FOUND: "目标歌单已不存在，请重新选择。",
 };
 
 export function responseStatus(error: unknown) {
@@ -60,6 +61,8 @@ export function libraryFormError(error: unknown) {
       return { field: "lyrics", message };
     case "PLAYLIST_NAME_TAKEN":
       return { field: "name", message };
+    case "PLAYLIST_ORDER_TARGET_NOT_FOUND":
+      return { field: "afterPlaylistId", message };
     case "INVALID_METADATA": {
       const body = libraryErrorBody(error);
       const details = "data" in body ? body.data : undefined;
@@ -72,7 +75,9 @@ export function libraryFormError(error: unknown) {
           ? "请填写此项。"
           : reason === "year"
             ? "请输入 1000 至 9999 的四位年份。"
-            : "内容超过长度限制。";
+            : reason === "invalid"
+              ? "请选择有效的歌单位置。"
+              : "内容超过长度限制。";
       return { field: details.field, message: fieldMessage };
     }
     default:

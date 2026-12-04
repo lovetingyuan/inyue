@@ -6,8 +6,10 @@ import { cleanupUserFiles, withLibraryFiles } from "../../utils/library-files";
 import {
   handlePlaylistWriteError,
   ownedPlaylist,
+  planPlaylistReorder,
   playlistFields,
   playlistOwner,
+  playlistRebalanceQueries,
 } from "../../utils/library-playlists";
 import { coverUpload, formText, uploadForm } from "../../utils/library-upload";
 
@@ -20,13 +22,31 @@ export default defineEventHandler(async (event) => {
   const name = formText(form, "name", 250, true) ?? "";
   const cover = coverUpload(form.get("cover"));
   const remove = formText(form, "removeCover", 4) === "true";
+  const afterPlaylistId = form.has("afterPlaylistId")
+    ? (formText(form, "afterPlaylistId", 100) ?? "")
+    : undefined;
+  const orderPlan =
+    afterPlaylistId !== undefined
+      ? await planPlaylistReorder(db, user.id, id, afterPlaylistId)
+      : null;
   const playlist = await withLibraryFiles(event, user.id, [cover], async ([coverId]) => {
-    const updated = await db
+    const mainUpdate = db
       .update(playlists)
-      .set({ name, ...(cover || remove ? { coverId } : {}) })
+      .set({
+        name,
+        ...(cover || remove ? { coverId } : {}),
+        ...(orderPlan ? { sortOrder: orderPlan.sortOrder } : {}),
+      })
       .where(playlistOwner(user.id, id))
-      .returning(playlistFields)
-      .get();
+      .returning(playlistFields);
+    const updated = orderPlan?.rebalance.length
+      ? (
+          await db.batch([
+            mainUpdate,
+            ...playlistRebalanceQueries(db, user.id, orderPlan.rebalance),
+          ])
+        )[0][0]
+      : await mainUpdate.get();
     if (!updated) {
       throw createError({ statusCode: 404, statusMessage: "PLAYLIST_NOT_FOUND" });
     }

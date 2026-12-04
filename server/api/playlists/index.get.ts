@@ -1,18 +1,49 @@
-import { defineEventHandler, setResponseHeader } from "h3";
+import { defineEventHandler, getQuery, setResponseHeader } from "h3";
 import { requireAccountSession } from "~~/server/utils/account-session";
-import { desc, eq } from "drizzle-orm";
+import { and, eq, notExists, sql } from "drizzle-orm";
 import { offlineOwnerHeader } from "~~/shared/offline-library";
-import { playlists } from "../../database/library-schema";
+import { memberships, playlists, songs } from "../../database/library-schema";
 import { libraryDatabase } from "../../utils/library";
-import { playlistFields } from "../../utils/library-playlists";
+import { playlistFields, playlistOrderBy } from "../../utils/library-playlists";
 
 export default defineEventHandler(async (event) => {
   const { user } = await requireAccountSession(event, { user: { emailVerified: true } });
   setResponseHeader(event, offlineOwnerHeader, user.id);
-  return libraryDatabase(event)
-    .select(playlistFields)
+  const db = libraryDatabase(event);
+  const playlistRowsQuery = db
+    .select({
+      ...playlistFields,
+      songCount: sql<number>`count(${memberships.songId})`,
+    })
     .from(playlists)
+    .leftJoin(
+      memberships,
+      and(eq(memberships.playlistId, playlists.id), eq(memberships.ownerId, user.id)),
+    )
     .where(eq(playlists.ownerId, user.id))
-    .orderBy(desc(playlists.createdAt), desc(playlists.id))
-    .all();
+    .groupBy(playlists.id)
+    .orderBy(...playlistOrderBy);
+
+  if (getQuery(event).summary === "true") {
+    const hasMembership = db
+      .select({ id: memberships.songId })
+      .from(memberships)
+      .where(and(eq(memberships.songId, songs.id), eq(memberships.ownerId, user.id)));
+    const songCountsQuery = db
+      .select({
+        allCount: sql<number>`count(*)`,
+        defaultCount: sql<number>`coalesce(sum(case when ${notExists(hasMembership)} then 1 else 0 end), 0)`,
+      })
+      .from(songs)
+      .where(eq(songs.ownerId, user.id));
+    const [rows, [counts]] = await db.batch([playlistRowsQuery, songCountsQuery]);
+    return {
+      items: rows.map((row) => ({ ...row, songCount: Number(row.songCount ?? 0) })),
+      allCount: Number(counts?.allCount ?? 0),
+      defaultCount: Number(counts?.defaultCount ?? 0),
+    };
+  }
+
+  const rows = await playlistRowsQuery.all();
+  return rows.map((row) => ({ ...row, songCount: Number(row.songCount ?? 0) }));
 });

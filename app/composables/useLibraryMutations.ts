@@ -4,8 +4,40 @@ import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useMusicApi } from "~/composables/useMusicApi";
 import { useMutation, useQueryCache } from "@pinia/colada";
-import type { Playlist, Song, SongDetails, SongPage } from "~~/shared/types/library";
+import type {
+  Playlist,
+  PlaylistSummary,
+  Song,
+  SongDetails,
+  SongPage,
+} from "~~/shared/types/library";
 import { accountQueryKey, libraryKeys } from "~/utils/music-query-keys";
+
+function adjustPlaylistSummaryCounts(
+  queryCache: ReturnType<typeof useQueryCache>,
+  userId: string,
+  deltas: Record<string, number>,
+) {
+  const key = libraryKeys.playlists(userId);
+  const current = queryCache.getQueryData<PlaylistSummary>(key);
+  if (!current) {
+    return;
+  }
+  const allDelta = deltas.all ?? 0;
+  const defaultDelta = deltas.default ?? 0;
+  const nextItems = current.items.map((item) => {
+    const delta = deltas[item.id] ?? 0;
+    if (!delta || item.songCount === undefined) {
+      return item;
+    }
+    return { ...item, songCount: Math.max(0, item.songCount + delta) };
+  });
+  queryCache.setQueryData<PlaylistSummary>(key, {
+    items: nextItems,
+    allCount: Math.max(0, current.allCount + allDelta),
+    defaultCount: Math.max(0, current.defaultCount + defaultDelta),
+  });
+}
 
 export function useSongSave() {
   const { request } = useMusicApi();
@@ -31,6 +63,7 @@ export function useSongSave() {
         player.updateTrackMetadata(song);
       } else if (!songId && song) {
         library.adjustSongCounts(userId, { all: 1, default: 1 });
+        adjustPlaylistSummaryCounts(queryCache, userId, { all: 1, default: 1 });
       }
       player.invalidateQueue();
       const scope = session.offlineScope;
@@ -42,7 +75,7 @@ export function useSongSave() {
         queryCache.invalidateQueries({ key: libraryKeys.songs(userId) }),
         ...(songId
           ? [queryCache.invalidateQueries({ key: libraryKeys.song(userId, songId) })]
-          : []),
+          : [queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) })]),
         queryCache.invalidateQueries({ key: accountQueryKey }),
       ]);
     },
@@ -120,8 +153,10 @@ export function useLibraryDelete() {
             }
           }
           library.adjustSongCounts(userId, deltas);
+          adjustPlaylistSummaryCounts(queryCache, userId, deltas);
         } else {
           library.adjustSongCounts(userId, { all: -1 });
+          adjustPlaylistSummaryCounts(queryCache, userId, { all: -1 });
         }
         library.songId = undefined;
       } else {
@@ -148,10 +183,9 @@ export function useLibraryDelete() {
       await Promise.allSettled([
         queryCache.invalidateQueries({ key: libraryKeys.songs(userId) }),
         queryCache.invalidateQueries({ key: libraryKeys.details(userId) }),
+        queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) }),
         queryCache.invalidateQueries({ key: accountQueryKey }),
-        kind === "song"
-          ? player.remove(id)
-          : queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) }),
+        ...(kind === "song" ? [player.remove(id)] : []),
       ]);
     },
   });
@@ -230,9 +264,11 @@ export function useSongMembershipSave() {
         queryCache.setQueryData(key, { ...song, playlistIds: [...ids] });
       }
       library.adjustSongCounts(userId, deltas);
+      adjustPlaylistSummaryCounts(queryCache, userId, deltas);
       await Promise.allSettled([
         queryCache.invalidateQueries({ key, exact: true }),
         queryCache.invalidateQueries({ key: libraryKeys.songs(userId) }),
+        queryCache.invalidateQueries({ key: libraryKeys.playlists(userId) }),
       ]);
     },
   });

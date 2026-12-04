@@ -24,6 +24,13 @@ export interface Playlist {
   id: string;
   name: string;
   coverId: string | null;
+  songCount?: number;
+}
+
+export interface PlaylistSummary {
+  items: Playlist[];
+  allCount: number;
+  defaultCount: number;
 }
 
 export interface SongDetails extends Song {

@@ -12,11 +12,13 @@ import { coverMaxBytes } from "~~/shared/library-limits";
 import type { Playlist } from "~~/shared/types/library";
 
 const app = useAppStore();
-const { covers } = usePlaylistState();
+const { playlists, covers } = usePlaylistState();
 const dialog = useTemplateRef("dialog");
 const panel = ref<"playlist" | "delete">();
 const playlistName = ref("");
 const playlistEdit = ref<Playlist>();
+const playlistAfterId = ref("");
+const initialAfterId = ref("");
 const playlistCover = shallowRef<File>();
 const playlistCoverPreview = useObjectUrl(() =>
   panel.value === "playlist" ? playlistCover.value : undefined,
@@ -25,22 +27,30 @@ const removeCover = ref(false);
 const hasPlaylistCover = computed(() =>
   Boolean(playlistCover.value || (playlistEdit.value?.coverId && !removeCover.value)),
 );
+const orderTargets = computed(() =>
+  playlists.value.filter((item) => item.id !== playlistEdit.value?.id),
+);
+const showOrderField = computed(() => Boolean(playlistEdit.value || playlists.value.length));
 const playlistSave = usePlaylistSave();
 const libraryDelete = useLibraryDelete();
 const saving = playlistSave.isLoading;
 const deleting = libraryDelete.isLoading;
 const pending = computed(() => saving.value || deleting.value);
 const dialogError = ref("");
-const playlistErrors = reactive({ name: "", cover: "" });
+const playlistErrors = reactive({ name: "", cover: "", afterPlaylistId: "" });
 const playlistFieldId = useId();
 
 async function open(item?: Playlist) {
   playlistEdit.value = item;
   playlistName.value = item?.name ?? "";
+  const index = item ? playlists.value.findIndex((playlist) => playlist.id === item.id) : -1;
+  initialAfterId.value = index > 0 ? (playlists.value[index - 1]?.id ?? "") : "";
+  playlistAfterId.value = initialAfterId.value;
   playlistCover.value = undefined;
   removeCover.value = false;
   playlistErrors.name = "";
   playlistErrors.cover = "";
+  playlistErrors.afterPlaylistId = "";
   dialogError.value = "";
   panel.value = "playlist";
   await nextTick();
@@ -73,6 +83,13 @@ async function savePlaylist() {
   }
   const body = new FormData();
   body.set("name", playlistName.value);
+  if (playlistEdit.value) {
+    if (playlistAfterId.value !== initialAfterId.value) {
+      body.set("afterPlaylistId", playlistAfterId.value);
+    }
+  } else if (playlistAfterId.value) {
+    body.set("afterPlaylistId", playlistAfterId.value);
+  }
   if (playlistCover.value) {
     body.set("cover", playlistCover.value);
   } else if (removeCover.value) {
@@ -83,7 +100,7 @@ async function savePlaylist() {
     dialog.value?.close();
   } catch (cause) {
     const { field, message } = libraryFormError(cause);
-    if (field === "name" || field === "cover") {
+    if (field === "name" || field === "cover" || field === "afterPlaylistId") {
       playlistErrors[field] = message;
     } else {
       dialogError.value = message;
@@ -201,6 +218,33 @@ defineExpose({ open });
               role="alert"
             >
               {{ playlistErrors.cover }}
+            </p>
+          </div>
+          <div v-if="showOrderField" class="grid min-w-0 gap-1">
+            <label :for="`${playlistFieldId}-order`">排序</label>
+            <select
+              :id="`${playlistFieldId}-order`"
+              v-model="playlistAfterId"
+              class="select w-full min-w-0"
+              :class="playlistErrors.afterPlaylistId ? 'select-error' : undefined"
+              :aria-invalid="!!playlistErrors.afterPlaylistId"
+              :aria-describedby="
+                playlistErrors.afterPlaylistId ? `${playlistFieldId}-order-error` : undefined
+              "
+              @change="playlistErrors.afterPlaylistId = ''"
+            >
+              <option value="">排在「默认歌单」下方</option>
+              <option v-for="item in orderTargets" :key="item.id" :value="item.id">
+                排在「{{ item.name }}」下方
+              </option>
+            </select>
+            <p
+              v-if="playlistErrors.afterPlaylistId"
+              :id="`${playlistFieldId}-order-error`"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ playlistErrors.afterPlaylistId }}
             </p>
           </div>
         </fieldset>

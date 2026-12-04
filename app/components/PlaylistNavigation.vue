@@ -8,7 +8,7 @@ import { useRouter } from "#app";
 import { Ellipsis, ListMusic, Music, Plus } from "@lucide/vue";
 import type { Playlist } from "~~/shared/types/library";
 
-const { playlists, covers } = usePlaylistState();
+const { playlists, allCount, defaultCount, covers } = usePlaylistState();
 const app = useAppStore();
 const library = useLibraryStore();
 const router = useRouter();
@@ -42,7 +42,15 @@ async function select(id: string) {
       @click="select('')"
     >
       <Music class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
-      所有歌曲
+      <span class="flex min-w-0 items-baseline gap-1.5">
+        <span class="min-w-0 truncate">所有歌曲</span>
+        <span
+          v-if="allCount !== undefined"
+          class="shrink-0 text-xs font-normal tabular-nums opacity-65"
+        >
+          {{ allCount }}<span class="sr-only"> 首歌曲</span>
+        </span>
+      </span>
     </button>
     <div class="mx-3 mt-2 flex shrink-0 items-center justify-between gap-2 pl-3">
       <span class="text-xs font-semibold text-base-content/65">我的歌单</span>
@@ -72,7 +80,15 @@ async function select(id: string) {
         @click="select('default')"
       >
         <ListMusic class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
-        默认歌单
+        <span class="flex min-w-0 items-baseline gap-1.5">
+          <span class="min-w-0 truncate">默认歌单</span>
+          <span
+            v-if="defaultCount !== undefined"
+            class="shrink-0 text-xs font-normal tabular-nums opacity-65"
+          >
+            {{ defaultCount }}<span class="sr-only"> 首歌曲</span>
+          </span>
+        </span>
       </button>
       <div
         v-for="item in playlists"
@@ -94,7 +110,15 @@ async function select(id: string) {
             :src="item.coverId ? covers[item.coverId] : undefined"
             class="w-6 shrink-0"
           />
-          <span class="min-w-0 truncate">{{ item.name }}</span>
+          <span class="flex min-w-0 items-baseline gap-1.5">
+            <span class="min-w-0 truncate">{{ item.name }}</span>
+            <span
+              v-if="item.songCount !== undefined"
+              class="shrink-0 text-xs font-normal tabular-nums opacity-65"
+            >
+              {{ item.songCount }}<span class="sr-only"> 首歌曲</span>
+            </span>
+          </span>
         </button>
         <button
           type="button"

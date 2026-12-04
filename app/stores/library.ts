@@ -143,15 +143,14 @@ export const useLibraryStore = defineStore("library", () => {
     updateSongCounts(userId, rest);
   }
 
-  function pruneSongCounts(userId: string, playlistIds: readonly string[]) {
+  function replaceSongCounts(userId: string, counts: Record<string, number>) {
     if (!import.meta.client || !userId) {
       return;
     }
     loadSongCounts(userId);
-    const valid = new Set(playlistIds);
     const next: Record<string, number> = {};
-    for (const [key, value] of Object.entries(songCounts.value)) {
-      if (key === "all" || key === "default" || valid.has(key)) {
+    for (const [key, value] of Object.entries(counts)) {
+      if (Number.isSafeInteger(value) && value >= 0) {
         next[key] = value;
       }
     }
@@ -207,7 +206,7 @@ export const useLibraryStore = defineStore("library", () => {
     syncAllSongCounts,
     adjustSongCounts,
     removeSongCount,
-    pruneSongCounts,
+    replaceSongCounts,
     selectPlaylist,
     submitSearch,
     clearSearch,

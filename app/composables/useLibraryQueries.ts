@@ -7,7 +7,7 @@ import { computed, onMounted, onScopeDispose, shallowRef, watch, watchEffect, ty
 import { useDebounceFn, useEventBus } from "@vueuse/core";
 import { useNuxtApp } from "#app";
 import { useInfiniteQuery, useQuery, useQueryCache, useQueryState } from "@pinia/colada";
-import type { Playlist, Song, SongDetails, SongPage } from "~~/shared/types/library";
+import type { PlaylistSummary, Song, SongDetails, SongPage } from "~~/shared/types/library";
 import { releaseCoverObjectUrl, retainCoverObjectUrl } from "~/utils/cover-object-urls";
 import { responseStatus } from "~/utils/library-error";
 import { libraryKeys, offlineAudioChanged } from "~/utils/music-query-keys";
@@ -34,15 +34,20 @@ export function useLibraryQueries() {
       return;
     }
     if (!filters.playlist && page.nextOffset === null) {
-      const knownPlaylists = queryCache.getQueryData<Playlist[]>(libraryKeys.playlists(userId));
+      const knownPlaylists = queryCache.getQueryData<PlaylistSummary>(
+        libraryKeys.playlists(userId),
+      );
       library.syncAllSongCounts(
         userId,
         page.items,
-        knownPlaylists?.map(({ id }) => id),
+        knownPlaylists?.items.map(({ id }) => id),
       );
       return;
     }
-    library.setSongCount(userId, filters.playlist, page.items.length);
+    const current = library.getSongCount(filters.playlist);
+    if (page.nextOffset === null || current === undefined || current < page.items.length) {
+      library.setSongCount(userId, filters.playlist, page.items.length);
+    }
   }
 
   const songs = useInfiniteQuery<SongPage, Error, number>(() => {
@@ -217,24 +222,23 @@ export function usePlaylistQuery() {
   const session = useSessionStore();
   const library = useLibraryStore();
   const app = useAppStore();
-  const queryCache = useQueryCache();
   const nuxtApp = useNuxtApp();
   const { request } = useMusicApi();
 
-  function syncPlaylistsCounts(userId: string, lists: readonly Playlist[]) {
+  function syncPlaylistsCounts(userId: string, summary: PlaylistSummary) {
     if (!import.meta.client || !userId) {
       return;
     }
-    const playlistIds = lists.map(({ id }) => id);
-    const allSongs = queryCache.getQueryData<{ pages: SongPage[] }>(
-      libraryKeys.songPages(userId, { playlist: "", q: "" }),
-    );
-    const firstPage = allSongs?.pages.length === 1 ? allSongs.pages[0] : undefined;
-    if (firstPage && firstPage.nextOffset === null) {
-      library.syncAllSongCounts(userId, firstPage.items, playlistIds);
-    } else {
-      library.pruneSongCounts(userId, playlistIds);
+    const counts: Record<string, number> = {
+      all: summary.allCount,
+      default: summary.defaultCount,
+    };
+    for (const item of summary.items) {
+      if (item.songCount !== undefined) {
+        counts[item.id] = item.songCount;
+      }
     }
+    library.replaceSongCounts(userId, counts);
   }
 
   const playlists = useQuery(() => {
@@ -250,15 +254,18 @@ export function usePlaylistQuery() {
           const { readOfflinePlaylists } = await import("~/utils/offline-library");
           return readOfflinePlaylists(scope);
         }
-        const { _data } = await request<Playlist[]>("/api/playlists", { signal });
+        const { _data } = await request<PlaylistSummary>("/api/playlists", {
+          query: { summary: "true" },
+          signal,
+        });
         if (_data && !signal.aborted) {
           syncPlaylistsCounts(userId, _data);
           if (scope) {
             const { saveOfflinePlaylists } = await import("~/utils/offline-library");
-            await saveOfflinePlaylists(scope, _data).catch(() => undefined);
+            await saveOfflinePlaylists(scope, _data.items).catch(() => undefined);
           }
         }
-        return _data ?? [];
+        return _data ?? { items: [], allCount: 0, defaultCount: 0 };
       },
     };
   });
@@ -278,7 +285,7 @@ export function usePlaylistQuery() {
         if (scope !== session.offlineScope || app.offline) {
           return;
         }
-        const lists = playlists.data.value;
+        const lists = playlists.data.value?.items;
         if (lists) {
           await saveOfflinePlaylists(scope, lists).catch(() => undefined);
         }
@@ -293,13 +300,17 @@ export function usePlaylistState() {
   const app = useAppStore();
   const cache = useQueryCache();
   const key = () => connectionKey(libraryKeys.playlists(session.userId), app.offline);
-  const { data, error } = useQueryState<Playlist[]>(key);
-  const playlists = computed(() => data.value ?? []);
+  const { data, error } = useQueryState<PlaylistSummary>(key);
+  const playlists = computed(() => data.value?.items ?? []);
+  const allCount = computed(() => data.value?.allCount);
+  const defaultCount = computed(() => data.value?.defaultCount);
   const covers = useCoverState(() =>
     playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
   );
   return {
     playlists,
+    allCount,
+    defaultCount,
     covers,
     error,
     retry: () => cache.invalidateQueries({ key: key(), exact: true }),
