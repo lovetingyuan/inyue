@@ -70,7 +70,7 @@ export interface Track {
   coverUrl: string | null;
 }
 
-export type PlaybackMode = "sequential" | "loop" | "single" | "shuffle";
+export type PlaybackMode = "sequential" | "loop" | "single" | "single-stop" | "shuffle";
 
 export interface PlaybackSnapshot {
   ids: string[];

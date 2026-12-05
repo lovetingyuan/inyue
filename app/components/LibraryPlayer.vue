@@ -6,22 +6,13 @@ import { usePlayerStore } from "~/stores/player";
 import PlaybackSlider from "~/components/PlaybackSlider.vue";
 import PlaybackQueueDialog from "~/components/PlaybackQueueDialog.vue";
 import PlaybackProgress from "~/components/PlaybackProgress.vue";
+import PlaybackModeMenu from "~/components/PlaybackModeMenu.vue";
 import PlayPauseButton from "~/components/PlayPauseButton.vue";
 import NowPlayingDialog from "~/components/NowPlayingDialog.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, ref, useTemplateRef, watch } from "vue";
-import {
-  ListMusic,
-  ListOrdered,
-  Repeat,
-  Repeat1,
-  Shuffle,
-  SkipBack,
-  SkipForward,
-  Volume2,
-  VolumeX,
-} from "@lucide/vue";
-import { useAsyncState, useEventListener, useTimeoutFn } from "@vueuse/core";
+import { ListMusic, SkipBack, SkipForward, Volume2, VolumeX } from "@lucide/vue";
+import { useAsyncState, useEventListener } from "@vueuse/core";
 import { useHead } from "#app";
 import { storeToRefs } from "pinia";
 import { appName } from "~~/shared/app-brand";
@@ -62,29 +53,17 @@ const { isLoading: refreshingQueue, executeImmediate: refreshQueue } = useAsyncS
   { immediate: false },
 );
 const playPauseButton = useTemplateRef("playPauseButton");
+const modeMenu = useTemplateRef("modeMenu");
 const nowPlaying = useTemplateRef("nowPlaying");
 const queueDialog = useTemplateRef("queueDialog");
 const nowPlayingTransition = ref<NowPlayingTransitionState>({
   target: "none",
   includeCover: false,
 });
-const playbackModes = {
-  sequential: { label: "顺序播放", icon: ListOrdered },
-  loop: { label: "列表循环", icon: Repeat },
-  single: { label: "单曲循环", icon: Repeat1 },
-  shuffle: { label: "随机播放", icon: Shuffle },
-};
-const playbackMode = computed(() => playbackModes[mode.value]);
-const modeLabel = computed(() => `切换播放模式，当前为${playbackMode.value.label}`);
 const muteLabel = computed(() => (volume.value === 0 ? "取消静音" : "静音"));
 let lastAudibleVolume = 1;
 let pendingPlayFocus = false;
 const changingMode = ref(false);
-const {
-  isPending: showModeNotice,
-  start: revealModeNotice,
-  stop: hideModeNotice,
-} = useTimeoutFn(() => {}, 1500, { immediate: false });
 
 watch(
   volume,
@@ -103,7 +82,7 @@ watch(
       return;
     }
     pendingPlayFocus = false;
-    hideModeNotice();
+    modeMenu.value?.closeMenu();
     queueDialog.value?.close();
     nowPlaying.value?.close();
   },
@@ -223,26 +202,13 @@ if (shortcutsEnabled) {
   });
 }
 
-async function cycleMode() {
-  if (changingMode.value) {
+async function selectMode(nextMode: PlaybackMode) {
+  if (changingMode.value || nextMode === mode.value) {
     return;
   }
-  const previousMode = mode.value;
-  let nextMode: PlaybackMode = "sequential";
-  if (previousMode === "sequential") {
-    nextMode = queue.value.length > 1 ? "loop" : "single";
-  } else if (previousMode === "loop") {
-    nextMode = "single";
-  } else if (previousMode === "single") {
-    nextMode = "shuffle";
-  }
-
   changingMode.value = true;
   try {
     await player.setMode(nextMode);
-    if (mode.value === nextMode && track.value) {
-      revealModeNotice();
-    }
   } finally {
     changingMode.value = false;
   }
@@ -284,17 +250,6 @@ async function cycleMode() {
         data-drawer-gesture-ignore
         class="relative grid grid-cols-[minmax(0,1fr)_auto_6rem] items-center gap-x-2 gap-y-1 rounded-box bg-player-background px-2.5 pt-3 pb-1.5 text-neutral-content shadow-md @min-[40rem]/player:px-4 @min-[48rem]/player:grid-cols-[minmax(0,1fr)_minmax(14rem,1.4fr)_minmax(0,1fr)] @min-[48rem]/player:pb-3"
       >
-        <div
-          role="status"
-          class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2"
-        >
-          <span
-            v-if="showModeNotice"
-            class="badge badge-sm h-auto whitespace-nowrap rounded-full border-0 bg-player-background px-3 py-1 text-neutral-content shadow-sm"
-          >
-            {{ playbackMode.label }}
-          </span>
-        </div>
         <button
           type="button"
           class="flex min-w-0 cursor-pointer items-center gap-3 rounded-field text-left"
@@ -368,28 +323,13 @@ async function cycleMode() {
                 />
               </template>
             </AsyncButton>
-            <button
-              type="button"
-              class="btn btn-ghost btn-circle text-neutral-content hover:bg-neutral-content/14 disabled:opacity-60"
-              :aria-label="modeLabel"
-              :title="modeLabel"
-              :disabled="changingMode"
-              :aria-busy="changingMode"
-              @click="cycleMode"
-            >
-              <span
-                v-if="changingMode"
-                class="loading loading-spinner loading-xs"
-                aria-hidden="true"
-              />
-              <component
-                v-else
-                :is="playbackMode.icon"
-                class="size-5 shrink-0"
-                :stroke-width="1.8"
-                aria-hidden="true"
-              />
-            </button>
+            <PlaybackModeMenu
+              ref="modeMenu"
+              :mode="mode"
+              :can-loop="queue.length > 1"
+              :changing="changingMode"
+              @select="selectMode"
+            />
             <button
               type="button"
               class="btn btn-ghost btn-circle text-neutral-content hover:bg-neutral-content/14 @min-[48rem]/player:hidden"
@@ -454,13 +394,11 @@ async function cycleMode() {
     :cover-url="coverUrl"
     :shortcuts-enabled="shortcutsEnabled"
     :refreshing-queue="refreshingQueue"
-    :playback-mode="playbackMode"
-    :mode-label="modeLabel"
     :changing-mode="changingMode"
     :mute-label="muteLabel"
     :toggle-mute="toggleMute"
     @refresh-queue="refreshQueue()"
-    @cycle-mode="cycleMode"
+    @select-mode="selectMode"
     @details="track && emit('details', track, coverUrl)"
   />
   <PlaybackQueueDialog

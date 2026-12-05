@@ -48,7 +48,7 @@ index 18b7ff9..55069ab 100644
      fun setPlaylistItems(call: PluginCall) {
          val items: JSArray = call.getArray("items")
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
-index 0f9612d..c89e602 100644
+index 0f9612d..4f5bb12 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
 @@ -40,10 +40,20 @@ class PlaylistManager(private val application: Application) {
@@ -74,25 +74,119 @@ index 0f9612d..c89e602 100644
          }
      var isShouldStopPlaylist = false
      var currentErrorTrack: AudioTrack? = null
-@@ -595,7 +605,7 @@ class PlaylistManager(private val application: Application) {
+@@ -73,6 +83,9 @@ class PlaylistManager(private val application: Application) {
+     @Volatile
+     var drmPlaybackHalted = false
+         private set
++    @Volatile
++    var pausedAtEndOfMediaItem = false
++        private set
+     var drmErrorListener: ((trackId: String?, error: String) -> Unit)? = null
+ 
+     /** Delivery URI of a download; resolved lazily so streaming never touches the engine. */
+@@ -218,15 +231,32 @@ class PlaylistManager(private val application: Application) {
+         playlistHandler?.previous()
+     }
+ 
++    fun consumePausedAtEndRewind(): Boolean {
++        if (!pausedAtEndOfMediaItem) {
++            return false
++        }
++        pausedAtEndOfMediaItem = false
++        return true
++    }
++
++    fun rewindIfPausedAtEnd() {
++        if (consumePausedAtEndRewind()) {
++            player?.let { exoPlayer ->
++                exoPlayer.seekToDefaultPosition(exoPlayer.currentMediaItemIndex)
++            }
++        }
++    }
++
+     fun skipToNext() {
+         val exoPlayer = player ?: return
+         if (!isNextAvailable) {
+             return
+         }
+         val fromIndex = exoPlayer.currentMediaItemIndex
++        val endedAtBoundary = consumePausedAtEndRewind()
+         // Snapshot the position being left so a later skip back within this session resumes
+         // correctly instead of restarting the track from its queue-build-time position.
+-        audioTracks.getOrNull(fromIndex)?.startPositionMs = exoPlayer.currentPosition
++        audioTracks.getOrNull(fromIndex)?.startPositionMs = if (endedAtBoundary) 0L else exoPlayer.currentPosition
+         val targetIndex = PlaylistPlaybackPolicy.nextSkipIndex(fromIndex, audioTracks.size, loop)
+         val targetPositionMs = audioTracks.getOrNull(targetIndex)?.startPositionMs ?: 0
+         exoPlayer.seekTo(targetIndex, targetPositionMs)
+@@ -239,7 +269,8 @@ class PlaylistManager(private val application: Application) {
+             return
+         }
+         val fromIndex = exoPlayer.currentMediaItemIndex
+-        audioTracks.getOrNull(fromIndex)?.startPositionMs = exoPlayer.currentPosition
++        val endedAtBoundary = consumePausedAtEndRewind()
++        audioTracks.getOrNull(fromIndex)?.startPositionMs = if (endedAtBoundary) 0L else exoPlayer.currentPosition
+         val targetIndex = PlaylistPlaybackPolicy.previousSkipIndex(fromIndex, audioTracks.size, loop)
+         val targetPositionMs = audioTracks.getOrNull(targetIndex)?.startPositionMs ?: 0
+         exoPlayer.seekTo(targetIndex, targetPositionMs)
+@@ -522,6 +553,7 @@ class PlaylistManager(private val application: Application) {
+         currentPosition = INVALID_POSITION
+         sequentialErrors = 0
+         drmPlaybackHalted = false
++        pausedAtEndOfMediaItem = false
+         rmxPlaybackState = RmxPlaybackState.STOPPED
+         releaseAllDrmSessions()
+     }
+@@ -588,14 +620,17 @@ class PlaylistManager(private val application: Application) {
+             // JS "tap a different playlist item" path (playTrackById), not just native skip, so a
+             // later native skip back to that track resumes correctly regardless of how it was left.
+             val fromIndex = exoPlayer.currentMediaItemIndex
++            val endedAtBoundary = consumePausedAtEndRewind()
+             if (fromIndex != index) {
+-                audioTracks.getOrNull(fromIndex)?.startPositionMs = exoPlayer.currentPosition
++                audioTracks.getOrNull(fromIndex)?.startPositionMs =
++                    if (endedAtBoundary) 0L else exoPlayer.currentPosition
+             }
+             currentPosition = index
              if (blockIfOfflineExpired(audioTracks[index])) {
                  return
              }
 -            exoPlayer.repeatMode = PlaylistPlaybackPolicy.repeatMode(loop, audioTracks.size)
 +            exoPlayer.repeatMode = PlaylistPlaybackPolicy.repeatMode(repeatMode, audioTracks.size)
++            exoPlayer.pauseAtEndOfMediaItems = PlaylistPlaybackPolicy.pauseAtEndOfMediaItems(repeatMode)
              exoPlayer.seekTo(index, seekPosition)
              exoPlayer.prepare()
              exoPlayer.playWhenReady = !startPaused && !videoHandoffForegroundRetain
-@@ -641,7 +651,7 @@ class PlaylistManager(private val application: Application) {
+@@ -641,7 +676,8 @@ class PlaylistManager(private val application: Application) {
          player?.let { exoPlayer ->
              exoPlayer.volume = (volumeLeft + volumeRight) / 2f
              exoPlayer.setPlaybackSpeed(playbackSpeed)
 -            exoPlayer.repeatMode = PlaylistPlaybackPolicy.repeatMode(loop, audioTracks.size)
 +            exoPlayer.repeatMode = PlaylistPlaybackPolicy.repeatMode(repeatMode, audioTracks.size)
++            exoPlayer.pauseAtEndOfMediaItems = PlaylistPlaybackPolicy.pauseAtEndOfMediaItems(repeatMode)
          }
      }
  
-@@ -692,7 +702,7 @@ class PlaylistManager(private val application: Application) {
+@@ -667,6 +703,13 @@ class PlaylistManager(private val application: Application) {
+         }
+ 
+         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
++            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
++                pausedAtEndOfMediaItem = true
++                rmxPlaybackState = RmxPlaybackState.PAUSED
++                currentItem?.let { notifyItemCompleted(it, false) }
++            } else if (playWhenReady) {
++                pausedAtEndOfMediaItem = false
++            }
+             MediaNotificationPolicy.applyRetainPlayWhenReadyGuard(
+                 playWhenReady,
+                 videoHandoffForegroundRetain,
+@@ -687,12 +730,13 @@ class PlaylistManager(private val application: Application) {
+         }
+ 
+         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
++            pausedAtEndOfMediaItem = false
+             val previousIndex = currentPosition
+             currentPosition = player?.currentMediaItemIndex ?: currentPosition
              if (PlaylistPlaybackPolicy.isNaturalItemEnd(reason) && previousIndex in audioTracks.indices) {
                  notifyItemCompleted(
                      audioTracks[previousIndex],
@@ -101,21 +195,39 @@ index 0f9612d..c89e602 100644
                  )
              }
              playbackStatusListener.get()?.onNativeTrackChanged(
+@@ -710,6 +754,7 @@ class PlaylistManager(private val application: Application) {
+             reason: Int
+         ) {
+             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
++                pausedAtEndOfMediaItem = false
+                 seeking = true
+                 rmxPlaybackState = RmxPlaybackState.SEEKING
+                 playbackStatusListener.get()?.onNativePlaybackStateChanged(rmxPlaybackState)
+@@ -735,7 +780,7 @@ class PlaylistManager(private val application: Application) {
+ 
+     /** PlaylistCore moved past a failing item (up to [PlaylistPlaybackPolicy.MAX_SEQUENTIAL_ERRORS] in a row). */
+     private fun skipFailedItem() {
+-        if (drmPlaybackHalted) {
++        if (drmPlaybackHalted || PlaylistPlaybackPolicy.pauseAtEndOfMediaItems(repeatMode)) {
+             return
+         }
+         val exoPlayer = player ?: return
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
-index 7796648..88a009b 100644
+index 7796648..44d3bf4 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistPlaybackPolicy.kt
-@@ -26,13 +26,35 @@ object PlaylistPlaybackPolicy {
+@@ -26,13 +26,44 @@ object PlaylistPlaybackPolicy {
      fun hasStalled(msSinceLastProgress: Long, thresholdMs: Long = STALL_THRESHOLD_MS): Boolean =
          msSinceLastProgress >= thresholdMs
  
 +    const val REPEAT_MODE_OFF = "off"
 +    const val REPEAT_MODE_ONE = "one"
 +    const val REPEAT_MODE_ALL = "all"
++    const val REPEAT_MODE_STOP = "stop"
 +
 +    @JvmStatic
 +    fun parseRepeatMode(mode: String?): String? = when (mode) {
-+        REPEAT_MODE_OFF, REPEAT_MODE_ONE, REPEAT_MODE_ALL -> mode
++        REPEAT_MODE_OFF, REPEAT_MODE_ONE, REPEAT_MODE_ALL, REPEAT_MODE_STOP -> mode
 +        else -> null
 +    }
 +
@@ -123,6 +235,7 @@ index 7796648..88a009b 100644
       * PlaylistCore never repeated a single item: with one item `next` was unavailable even when
       * looping, so playback stopped at its end. Media3 `REPEAT_MODE_ALL` would restart it forever.
 +     * Explicit `REPEAT_MODE_ONE` always repeats the current item, including a single-track queue.
++     * Explicit `REPEAT_MODE_STOP` stops at the end of the current item without advancing.
       */
 +    @JvmStatic
 +    fun repeatMode(mode: String, itemCount: Int): Int = when (mode) {
@@ -137,13 +250,96 @@ index 7796648..88a009b 100644
 +        repeatMode(if (loop) REPEAT_MODE_ALL else REPEAT_MODE_OFF, itemCount)
 +
 +    @JvmStatic
++    fun pauseAtEndOfMediaItems(mode: String): Boolean = mode == REPEAT_MODE_STOP
++
++    @JvmStatic
 +    fun hasFollowingAfterNaturalEnd(index: Int, itemCount: Int, repeatMode: String): Boolean =
-+        repeatMode == REPEAT_MODE_ONE || nextAvailable(index, itemCount, repeatMode == REPEAT_MODE_ALL)
++        when (repeatMode) {
++            REPEAT_MODE_ONE -> true
++            REPEAT_MODE_STOP -> false
++            else -> nextAvailable(index, itemCount, repeatMode == REPEAT_MODE_ALL)
++        }
  
      @JvmStatic
      fun nextAvailable(index: Int, itemCount: Int, loop: Boolean): Boolean {
+diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/playlist/AudioPlaylistHandler.java b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/playlist/AudioPlaylistHandler.java
+index 019a9f7..f63439d 100644
+--- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/playlist/AudioPlaylistHandler.java
++++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/playlist/AudioPlaylistHandler.java
+@@ -50,7 +50,7 @@ public class AudioPlaylistHandler {
+         Player player = playlistManager.getPlayer();
+         AudioTrack track = playlistManager.getCurrentItem();
+         jumpToLiveEdgeIfReset(player, playlistManager.getResetStreamOnPause(), track != null && track.isStream());
+-        startAudible(player);
++        startAudible(player, playlistManager.consumePausedAtEndRewind());
+     }
+ 
+     /** Visible for JVM tests — `resetStreamOnPause` resumes live streams at the live edge. */
+@@ -63,11 +63,15 @@ public class AudioPlaylistHandler {
+ 
+     /** Visible for JVM tests — PlaylistCore's play restarted an idle or finished player. */
+     static void startAudible(@Nullable Player player) {
++        startAudible(player, false);
++    }
++
++    static void startAudible(@Nullable Player player, boolean rewindBeforePlay) {
+         if (player == null) {
+             return;
+         }
+         int state = player.getPlaybackState();
+-        if (PlaylistPlaybackPolicy.needsRewindBeforePlay(state)) {
++        if (rewindBeforePlay || PlaylistPlaybackPolicy.needsRewindBeforePlay(state)) {
+             player.seekToDefaultPosition(player.getCurrentMediaItemIndex());
+         }
+         if (PlaylistPlaybackPolicy.needsPrepareBeforePlay(state)) {
+diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/HandoffForwardingPlayer.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/HandoffForwardingPlayer.kt
+index 568eb3b..4a7a3e4 100644
+--- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/HandoffForwardingPlayer.kt
++++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/HandoffForwardingPlayer.kt
+@@ -20,7 +20,8 @@ internal class HandoffForwardingPlayer(
+     private val onSkipToNext: (() -> Unit)? = null,
+     private val onSkipToPrevious: (() -> Unit)? = null,
+     private val previousAvailable: (() -> Boolean)? = null,
+-    private val nextAvailable: (() -> Boolean)? = null
++    private val nextAvailable: (() -> Boolean)? = null,
++    private val onBeforeResume: (() -> Unit)? = null
+ ) : ForwardingPlayer(player) {
+ 
+     private val sessionListeners = CopyOnWriteArrayList<Player.Listener>()
+@@ -62,6 +63,7 @@ internal class HandoffForwardingPlayer(
+         if (MediaNotificationPolicy.shouldIgnoreSessionPlay(retain(), VideoPlayerBridge.hasActivePlayer())) {
+             return
+         }
++        onBeforeResume?.invoke()
+         super.play()
+     }
+ 
+@@ -78,6 +80,9 @@ internal class HandoffForwardingPlayer(
+         if (playWhenReady && MediaNotificationPolicy.shouldIgnoreSessionPlay(retain(), VideoPlayerBridge.hasActivePlayer())) {
+             return
+         }
++        if (playWhenReady) {
++            onBeforeResume?.invoke()
++        }
+         super.setPlayWhenReady(playWhenReady)
+     }
+ 
+diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/MediaService.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/MediaService.kt
+index a6d751b..5b435fb 100644
+--- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/MediaService.kt
++++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/service/MediaService.kt
+@@ -115,7 +115,8 @@ class MediaService : MediaSessionService() {
+             onSkipToNext = { playlistManager.skipToNext() },
+             onSkipToPrevious = { playlistManager.skipToPrevious() },
+             previousAvailable = { playlistManager.isPreviousAvailable },
+-            nextAvailable = { playlistManager.isNextAvailable }
++            nextAvailable = { playlistManager.isNextAvailable },
++            onBeforeResume = { playlistManager.rewindIfPausedAtEnd() }
+         )
+         val sessionBuilder = MediaSession.Builder(this, forwardingPlayer)
+             .setId(MediaNotificationPolicy.MEDIA_SESSION_ID)
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/definitions.d.ts b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/definitions.d.ts
-index ae15c9c..a1fde31 100644
+index ae15c9c..5c0dc5b 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/definitions.d.ts
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/definitions.d.ts
 @@ -135,6 +135,10 @@ export interface PlaylistPlugin {
@@ -151,7 +347,7 @@ index ae15c9c..a1fde31 100644
       */
      setLoop(options: SetLoopOptions): Promise<void>;
 +    /**
-+     * Set repeat mode: `'off'` disables repeat, `'one'` repeats the current track, and `'all'` repeats the playlist.
++     * Set repeat mode: `'off'` disables repeat, `'one'` repeats the current track, `'all'` repeats the playlist, and `'stop'` stops after the current track completes.
 +     */
 +    setRepeatMode(options: SetRepeatModeOptions): Promise<void>;
      /**
@@ -161,7 +357,7 @@ index ae15c9c..a1fde31 100644
  export interface SetLoopOptions {
      loop: boolean;
  }
-+export type RepeatMode = 'off' | 'one' | 'all';
++export type RepeatMode = 'off' | 'one' | 'all' | 'stop';
 +export interface SetRepeatModeOptions {
 +    mode: RepeatMode;
 +}
@@ -195,7 +391,7 @@ index 6395d87..61216db 100644
      setPlaybackVolume(options: SetPlaybackVolumeOptions): Promise<void>;
      startDownload(_options: StartDownloadOptions): Promise<{
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
-index a9bf11e..ea5925f 100644
+index a9bf11e..8958ee7 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/dist/esm/web.js
 @@ -39,6 +39,7 @@ export class PlaylistWeb extends WebPlugin {
@@ -214,7 +410,7 @@ index a9bf11e..ea5925f 100644
 +        return Promise.resolve();
 +    }
 +    setRepeatMode(options) {
-+        if (options.mode !== 'off' && options.mode !== 'one' && options.mode !== 'all') {
++        if (options.mode !== 'off' && options.mode !== 'one' && options.mode !== 'all' && options.mode !== 'stop') {
 +            return Promise.reject(new Error('Invalid repeat mode'));
 +        }
 +        this.repeatMode = options.mode;
@@ -222,13 +418,17 @@ index a9bf11e..ea5925f 100644
          return Promise.resolve();
      }
      setOptions(options) {
-@@ -448,9 +458,19 @@ export class PlaylistWeb extends WebPlugin {
+@@ -448,9 +458,23 @@ export class PlaylistWeb extends WebPlugin {
              this.audio.addEventListener('ended', () => {
                  this.clearStalled();
                  this.updateStatus(RmxAudioStatusMessage.RMXSTATUS_COMPLETED, this.getCurrentTrackStatus('stopped'));
 +                if (this.repeatMode === 'one' && this.audio) {
 +                    this.audio.currentTime = 0;
 +                    void this.audio.play();
++                    return;
++                }
++                if (this.repeatMode === 'stop') {
++                    this.updateStatus(RmxAudioStatusMessage.RMXSTATUS_PLAYLIST_COMPLETED, this.getCurrentTrackStatus('stopped'));
 +                    return;
 +                }
                  const currentTrackIndex = this.playlistItems.findIndex(i => i.trackId === this.getCurrentTrackId());

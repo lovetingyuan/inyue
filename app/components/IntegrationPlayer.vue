@@ -70,7 +70,14 @@ async function load() {
     }
   }
   await player.setRepeatMode({
-    mode: mode.value === "single" ? "one" : mode.value === "loop" ? "all" : "off",
+    mode:
+      mode.value === "single"
+        ? "one"
+        : mode.value === "single-stop"
+          ? "stop"
+          : mode.value === "loop"
+            ? "all"
+            : "off",
   });
   await player.setPlaylistItems({ items, options: { startPaused: true } });
   status.value = `队列 ${items.map((item) => item.trackId).join(" → ")}`;
@@ -129,6 +136,7 @@ defineExpose({ release });
         <option value="sequential">顺序播放</option>
         <option value="loop">列表循环</option>
         <option value="single">单曲循环</option>
+        <option value="single-stop">单曲停止</option>
         <option value="shuffle">随机播放</option>
       </select>
     </label>

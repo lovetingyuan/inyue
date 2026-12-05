@@ -4,6 +4,7 @@ import AsyncButton from "~/components/AsyncButton.vue";
 import { usePlayerStore } from "~/stores/player";
 import PlaybackSlider from "~/components/PlaybackSlider.vue";
 import PlaybackProgress from "~/components/PlaybackProgress.vue";
+import PlaybackModeMenu from "~/components/PlaybackModeMenu.vue";
 import PlayPauseButton from "~/components/PlayPauseButton.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import {
@@ -25,7 +26,7 @@ import {
   getNowPlayingTransitionStyle,
 } from "~/utils/now-playing-transition";
 import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
-import type { Component } from "vue";
+import type { PlaybackMode } from "~~/shared/types/library";
 import { parseLrc } from "~~/shared/lrc";
 
 defineOptions({ name: "NowPlayingDialog" });
@@ -34,14 +35,12 @@ defineProps<{
   coverUrl?: string;
   shortcutsEnabled: boolean;
   refreshingQueue: boolean;
-  playbackMode: { label: string; icon: Component };
-  modeLabel: string;
   changingMode: boolean;
   muteLabel: string;
   toggleMute: () => Promise<void>;
 }>();
 const emit = defineEmits<{
-  cycleMode: [];
+  selectMode: [mode: PlaybackMode];
   refreshQueue: [];
   details: [];
 }>();
@@ -50,7 +49,16 @@ const transitionState = defineModel<NowPlayingTransitionState>("transitionState"
   required: true,
 });
 const player = usePlayerStore();
-const { current: track, position, volume, playing, loading, error } = storeToRefs(player);
+const {
+  current: track,
+  queue,
+  mode,
+  position,
+  volume,
+  playing,
+  loading,
+  error,
+} = storeToRefs(player);
 const { download: downloadSong } = useSongDownload();
 const { share: shareSong, sharingId } = useSongShare({ fallbackDownload: downloadSong });
 const sharing = computed(() => Boolean(sharingId.value));
@@ -58,6 +66,7 @@ const dialog = useTemplateRef("dialog");
 const modalBox = useTemplateRef("modalBox");
 const progressBar = useTemplateRef("progressBar");
 const playPauseButton = useTemplateRef("playPauseButton");
+const modeMenu = useTemplateRef("modeMenu");
 const coverToggle = useTemplateRef<HTMLElement>("coverToggle");
 const lyricsToggle = useTemplateRef<HTMLButtonElement>("lyricsToggle");
 const dialogOpen = ref(false);
@@ -140,6 +149,7 @@ function resetTransition() {
 
 function finishClose() {
   cancelUnmount();
+  modeMenu.value?.closeMenu();
   if (dialogOpen.value) {
     return;
   }
@@ -202,6 +212,7 @@ async function requestClose() {
   if (!dialog.value?.open || vtActive.value) {
     return;
   }
+  modeMenu.value?.closeMenu();
   if (!track.value || !canStartNowPlayingTransition()) {
     dialog.value.close();
     return;
@@ -508,28 +519,14 @@ defineExpose({
             </AsyncButton>
           </div>
           <div class="flex items-center justify-between gap-3 rounded-2xl bg-base-200/75 p-1">
-            <button
-              type="button"
-              class="btn btn-ghost h-11 shrink-0 gap-2 rounded-xl px-3 disabled:opacity-60"
-              :aria-label="modeLabel"
-              :disabled="changingMode"
-              :aria-busy="changingMode"
-              @click="emit('cycleMode')"
-            >
-              <span
-                v-if="changingMode"
-                class="loading loading-spinner loading-xs"
-                aria-hidden="true"
-              />
-              <component
-                v-else
-                :is="playbackMode.icon"
-                class="size-4 shrink-0"
-                :stroke-width="1.8"
-                aria-hidden="true"
-              />
-              <span aria-live="polite">{{ playbackMode.label }}</span>
-            </button>
+            <PlaybackModeMenu
+              ref="modeMenu"
+              variant="labeled"
+              :mode="mode"
+              :can-loop="queue.length > 1"
+              :changing="changingMode"
+              @select="emit('selectMode', $event)"
+            />
             <div class="flex min-w-0 max-w-32 flex-1 items-center gap-1 pr-3 text-base-content/70">
               <AsyncButton
                 class="btn btn-ghost btn-circle btn-sm shrink-0"

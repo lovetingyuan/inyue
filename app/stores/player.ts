@@ -597,6 +597,9 @@ export const usePlayerStore = defineStore("player", () => {
     if (playbackMode === "single") {
       return "one";
     }
+    if (playbackMode === "single-stop") {
+      return "stop";
+    }
     if (playbackMode === "loop" && count > 1) {
       return "all";
     }
@@ -1226,7 +1229,7 @@ export const usePlayerStore = defineStore("player", () => {
       typeof snapshot.id !== "string" ||
       !Number.isFinite(snapshot.position) ||
       !Number.isFinite(snapshot.volume) ||
-      !["loop", "single", "shuffle", "sequential"].includes(snapshot.mode) ||
+      !["loop", "single", "single-stop", "shuffle", "sequential"].includes(snapshot.mode) ||
       (snapshot.queueKey !== undefined && typeof snapshot.queueKey !== "string")
     ) {
       return;
@@ -1261,6 +1264,11 @@ export const usePlayerStore = defineStore("player", () => {
       } else {
         await player.skipBack();
       }
+      return;
+    }
+    if (ended && mode.value === "single-stop") {
+      audio?.pause();
+      playing.value = false;
       return;
     }
     const scope = app.offline ? session.offlineScope : undefined;
