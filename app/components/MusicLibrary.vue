@@ -57,14 +57,22 @@ const { playlist, term } = storeToRefs(library);
 const { current, playing, loading: playbackLoading } = storeToRefs(player);
 const router = useRouter();
 const showLibrary = computed(() => router.currentRoute.value.path === "/");
-const { songs: songQuery, play: playFromLibrary } = useLibraryQueries();
+const {
+  songs: songQuery,
+  items: songs,
+  hasNextPage,
+  hasMore,
+  searchTotal,
+  checkingCache,
+  syncing: songsSyncing,
+  loadNextPage,
+  play: playFromLibrary,
+} = useLibraryQueries();
 const { playlists, error: playlistError, retry: retryPlaylists } = usePlaylistState();
-const songs = computed(() => songQuery.data.value?.pages.flatMap(({ items }) => items) ?? []);
 const offlineAudio = useOfflineAudio();
 const firstPlayable = computed(() =>
   songs.value.find((song) => !app.offline || offlineAudio.value?.has(song.id)),
 );
-const searchTotal = computed(() => songQuery.data.value?.pages[0]?.total);
 const gridLayout = computed(() => (app.songLayout === "list" ? undefined : app.songLayout));
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
@@ -72,7 +80,7 @@ const skeletonCount = computed(() =>
     term.value ? undefined : library.getSongCount(playlist.value),
   ),
 );
-const { hasNextPage, loadNextPage, isLoading: loading } = songQuery;
+const { isLoading: loading } = songQuery;
 const playlistCovers = useCoverQuery(() =>
   playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
 );
@@ -126,7 +134,7 @@ const pullRefreshDisabled = computed(
     !showLibrary.value ||
     app.drawerOpen ||
     retrying.value ||
-    (loading.value && !songs.value.length && !refreshing.value),
+    ((loading.value || checkingCache.value) && !songs.value.length && !refreshing.value),
 );
 
 watch([playlist, term, () => app.offline], () => {
@@ -192,7 +200,7 @@ async function playFirst() {
             >
           </p>
           <p v-else-if="songs.length" class="mt-1 text-sm text-base-content/70">
-            {{ songs.length }}{{ hasNextPage ? "+" : "" }} 首歌曲
+            {{ songs.length }}{{ hasMore ? "+" : "" }} 首歌曲
           </p>
         </div>
         <AsyncButton
@@ -222,57 +230,59 @@ async function playFirst() {
       >
         <div v-if="loading && !songs.length && !retrying && !refreshing" role="status">
           <span class="sr-only">加载歌曲…</span>
-          <div
-            v-if="skeletonCount && gridLayout"
-            aria-hidden="true"
-            class="grid"
-            :class="gridStylesByLayout[gridLayout].container"
-          >
+          <template v-if="!checkingCache">
             <div
-              v-for="card in skeletonCount"
-              :key="card"
-              class="flex flex-col p-1"
-              :class="gridStylesByLayout[gridLayout].skeletonCard"
+              v-if="skeletonCount && gridLayout"
+              aria-hidden="true"
+              class="grid"
+              :class="gridStylesByLayout[gridLayout].container"
             >
-              <span class="skeleton aspect-square w-full rounded-lg" />
-              <div class="space-y-1">
-                <span
-                  class="skeleton mx-auto block w-4/5"
-                  :class="gridStylesByLayout[gridLayout].skeletonLine"
-                />
-                <span
-                  class="skeleton mx-auto block w-3/5"
-                  :class="gridStylesByLayout[gridLayout].skeletonLine"
-                />
+              <div
+                v-for="card in skeletonCount"
+                :key="card"
+                class="flex flex-col p-1"
+                :class="gridStylesByLayout[gridLayout].skeletonCard"
+              >
+                <span class="skeleton aspect-square w-full rounded-lg" />
+                <div class="space-y-1">
+                  <span
+                    class="skeleton mx-auto block w-4/5"
+                    :class="gridStylesByLayout[gridLayout].skeletonLine"
+                  />
+                  <span
+                    class="skeleton mx-auto block w-3/5"
+                    :class="gridStylesByLayout[gridLayout].skeletonLine"
+                  />
+                </div>
               </div>
             </div>
-          </div>
-          <div v-else-if="skeletonCount" aria-hidden="true" class="grid grid-cols-1 gap-1">
-            <div
-              v-for="row in skeletonCount"
-              :key="row"
-              class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3"
-            >
-              <span class="skeleton hidden h-3 w-6 shrink-0 sm:block" />
-              <span class="skeleton size-10 shrink-0 rounded-[18%]" />
-              <div class="min-w-0 flex-1 space-y-2">
-                <span class="skeleton block h-3 w-3/4 max-w-40" />
-                <span class="skeleton block h-2.5 w-1/2 max-w-24" />
+            <div v-else-if="skeletonCount" aria-hidden="true" class="grid grid-cols-1 gap-1">
+              <div
+                v-for="row in skeletonCount"
+                :key="row"
+                class="flex items-center gap-3 py-2 pr-4 pl-2 lg:pl-3"
+              >
+                <span class="skeleton hidden h-3 w-6 shrink-0 sm:block" />
+                <span class="skeleton size-10 shrink-0 rounded-[18%]" />
+                <div class="min-w-0 flex-1 space-y-2">
+                  <span class="skeleton block h-3 w-3/4 max-w-40" />
+                  <span class="skeleton block h-2.5 w-1/2 max-w-24" />
+                </div>
+                <div class="hidden w-1/4 lg:block">
+                  <span class="skeleton block h-3 w-2/3 max-w-28" />
+                </div>
+                <span class="skeleton mr-2 hidden h-3 w-8 shrink-0 sm:block" />
+                <span class="skeleton size-4 shrink-0 rounded-full" />
               </div>
-              <div class="hidden w-1/4 lg:block">
-                <span class="skeleton block h-3 w-2/3 max-w-28" />
-              </div>
-              <span class="skeleton mr-2 hidden h-3 w-8 shrink-0 sm:block" />
-              <span class="skeleton size-4 shrink-0 rounded-full" />
             </div>
-          </div>
-          <div
-            v-else
-            aria-hidden="true"
-            class="grid justify-items-center py-12 text-base-content/65"
-          >
-            <span class="loading loading-spinner loading-md" />
-          </div>
+            <div
+              v-else
+              aria-hidden="true"
+              class="grid justify-items-center py-12 text-base-content/65"
+            >
+              <span class="loading loading-spinner loading-md" />
+            </div>
+          </template>
         </div>
         <div
           v-else-if="error || retrying"
@@ -293,7 +303,7 @@ async function playFirst() {
           </button>
         </div>
         <div
-          v-else-if="!songs.length"
+          v-else-if="!songs.length && !checkingCache"
           class="grid justify-items-center gap-3 py-12 text-center text-sm text-base-content/70"
         >
           <component
@@ -309,7 +319,7 @@ async function playFirst() {
             >新增歌曲</NuxtLink
           > -->
         </div>
-        <div v-if="songs.length">
+        <div v-if="songs.length" :aria-busy="songsSyncing || undefined">
           <ul v-if="gridLayout" class="grid" :class="gridStylesByLayout[gridLayout].container">
             <SongGridItem
               v-for="song in songs"
@@ -322,6 +332,7 @@ async function playFirst() {
               :playback-loading="playbackLoading"
               :offline="app.offline"
               :cached="Boolean(offlineAudio?.has(song.id))"
+              :syncing="songsSyncing"
               :downloading="isDownloading(song.id)"
               :sharing="isSharing(song.id)"
               @play="play($event)"
@@ -389,6 +400,7 @@ async function playFirst() {
                 </span>
                 <MusicArtwork
                   :src="song.coverId ? coverUrls[song.coverId] : undefined"
+                  :shimmer="songsSyncing"
                   class="w-10"
                 />
                 <span class="min-w-0 flex-1">

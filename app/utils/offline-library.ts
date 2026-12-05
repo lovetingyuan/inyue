@@ -151,7 +151,7 @@ export function saveOfflinePlaylists(scope: string, items: Playlist[]) {
   });
 }
 
-export async function readOfflinePlaylists(scope: string): Promise<PlaylistSummary> {
+async function readStoredOfflinePlaylists(scope: string) {
   const result = await withOfflineStore(scope, "readonly", async (store) => {
     const [storedPlaylists, storedSongs] = await Promise.all([
       idbResult<StoredPlaylists | undefined>(store.get(`${scope}/playlists`)),
@@ -160,10 +160,8 @@ export async function readOfflinePlaylists(scope: string): Promise<PlaylistSumma
     return { storedPlaylists, storedSongs };
   });
   const now = Date.now();
-  const playlists =
-    result?.storedPlaylists && result.storedPlaylists.expires > now
-      ? result.storedPlaylists.items
-      : [];
+  const hasStoredPlaylists = Boolean(result?.storedPlaylists && result.storedPlaylists.expires > now);
+  const playlists = hasStoredPlaylists ? (result?.storedPlaylists?.items ?? []) : [];
   const songs = (result?.storedSongs ?? []).flatMap(({ song, expires }) =>
     expires > now ? [song] : [],
   );
@@ -172,10 +170,24 @@ export async function readOfflinePlaylists(scope: string): Promise<PlaylistSumma
     playlists.map(({ id }) => id),
   );
   return {
-    items: playlists.map((item) => ({ ...item, songCount: counts[item.id] ?? 0 })),
-    allCount: counts.all ?? 0,
-    defaultCount: counts.default ?? 0,
+    hasData: hasStoredPlaylists || songs.length > 0,
+    summary: {
+      items: playlists.map((item) => ({ ...item, songCount: counts[item.id] ?? 0 })),
+      allCount: counts.all ?? 0,
+      defaultCount: counts.default ?? 0,
+    },
   };
+}
+
+export async function readOfflinePlaylists(scope: string): Promise<PlaylistSummary> {
+  return (await readStoredOfflinePlaylists(scope)).summary;
+}
+
+export async function readCachedOfflinePlaylists(
+  scope: string,
+): Promise<PlaylistSummary | undefined> {
+  const { hasData, summary } = await readStoredOfflinePlaylists(scope);
+  return hasData ? summary : undefined;
 }
 
 export async function readOfflineSong(scope: string, id: string) {

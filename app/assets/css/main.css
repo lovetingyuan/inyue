@@ -27,6 +27,8 @@
   --color-artwork-label: #bbd3c8;
   --color-artwork-spindle: #2b5d4a;
   --color-google-icon-background: #fff;
+  --animate-artwork-shimmer-veil: artwork-shimmer-veil 160ms ease-out 60ms both;
+  --animate-artwork-shimmer: artwork-shimmer 1.35s ease-in-out infinite;
 }
 
 @plugin "daisyui/theme" {
@@ -504,7 +506,44 @@ html[data-vt-now-playing]::view-transition-new(now-playing-title) {
   inset-inline-start: 0;
 }
 
+@keyframes artwork-shimmer-veil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes artwork-shimmer {
+  0% {
+    transform: translateX(-135%) skewX(-20deg);
+    opacity: 0.35;
+  }
+  45% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(135%) skewX(-20deg);
+    opacity: 0.35;
+  }
+}
+
 @layer utilities {
+  .artwork-shimmer-streak {
+    background-image: linear-gradient(
+      90deg,
+      transparent 22%,
+      color-mix(in oklch, var(--color-neutral-content) 28%, transparent) 43%,
+      color-mix(in oklch, var(--color-neutral-content) 88%, transparent) 50%,
+      color-mix(in oklch, var(--color-neutral-content) 28%, transparent) 57%,
+      transparent 78%
+    );
+  }
+
   html[data-native] .tooltip:not(.tooltip-open)::before,
   html[data-native] .tooltip:not(.tooltip-open)::after,
   html[data-native] .tooltip:not(.tooltip-open) > .tooltip-content {

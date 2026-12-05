@@ -58,10 +58,24 @@ export const useSessionStore = defineStore("session", () => {
     retry: 0,
     query: async ({ signal }) => {
       const offlinePromise = import.meta.client
-        ? import("~/utils/offline-library").then(async (storage) => ({
-            storage,
-            state: await storage.readOfflineState().catch(() => undefined),
-          }))
+        ? import("~/utils/offline-library").then(async (storage) => {
+            const state = await storage.readOfflineState().catch(() => undefined);
+            const knownId = cache.getQueryData<Account | null>(accountQueryKey)?.id;
+            const profile = state?.profile;
+            if (
+              !signal.aborted &&
+              !offlineState.value &&
+              knownId &&
+              state &&
+              profile &&
+              state.revision !== revokedScope &&
+              profile.account.id === knownId &&
+              (native || profile.expiresAt > Date.now())
+            ) {
+              offlineState.value = state;
+            }
+            return { storage, state };
+          })
         : undefined;
       try {
         const [response, offline] = await Promise.all([

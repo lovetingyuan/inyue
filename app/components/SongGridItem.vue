@@ -19,6 +19,7 @@ const props = defineProps<{
   playbackLoading: boolean;
   offline: boolean;
   cached: boolean;
+  syncing?: boolean;
   downloading: boolean;
   sharing: boolean;
 }>();
@@ -151,7 +152,7 @@ function handleContextMenu(event: MouseEvent) {
       @click="emit('play', song)"
     >
       <span class="relative block w-full overflow-hidden rounded-lg group-disabled:opacity-60">
-        <MusicArtwork :src="coverUrl" class="w-full" />
+        <MusicArtwork :src="coverUrl" :shimmer="syncing" class="w-full" />
         <span
           class="pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-150"
           :class="

@@ -3,7 +3,12 @@ import { showMusicDialog } from "~/utils/music-dialog";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { X } from "@lucide/vue";
 import { Capacitor } from "@capacitor/core";
-const props = defineProps<{ src?: string | null; zoomable?: boolean; eager?: boolean }>();
+const props = defineProps<{
+  src?: string | null;
+  zoomable?: boolean;
+  eager?: boolean;
+  shimmer?: boolean;
+}>();
 const artwork = computed(() =>
   props.src &&
   (props.src.startsWith("file://") || props.src.startsWith("content://")) &&
@@ -41,6 +46,15 @@ watch(
       <span class="grid size-[33%] place-items-center rounded-full bg-artwork-label">
         <span class="size-[18%] rounded-full bg-artwork-spindle" />
       </span>
+    </span>
+    <span
+      v-if="shimmer"
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-0 overflow-hidden bg-neutral/12 animate-artwork-shimmer-veil"
+    >
+      <span
+        class="artwork-shimmer-streak absolute -inset-y-1/4 inset-x-0 animate-artwork-shimmer"
+      />
     </span>
     <button
       v-if="zoomable && src && !broken"

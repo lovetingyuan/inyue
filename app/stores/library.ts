@@ -1,7 +1,7 @@
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useTimeoutFn } from "@vueuse/core";
 import { defineStore } from "pinia";
-import type { SongDetails } from "~~/shared/types/library";
+import type { PlaylistSummary, SongDetails } from "~~/shared/types/library";
 import {
   buildAllSongCounts,
   readCachedSongCounts,
@@ -27,6 +27,7 @@ export const useLibraryStore = defineStore("library", () => {
   const composing = ref(false);
   const songId = ref<string>();
   const songCounts = ref<Record<string, number>>({});
+  const cachedPlaylists = shallowRef<{ scope: string; summary: PlaylistSummary }>();
   let loadedCountsUserId = "";
   const filters = computed(() => ({ playlist: term.value ? "" : playlist.value, q: term.value }));
 
@@ -188,6 +189,7 @@ export const useLibraryStore = defineStore("library", () => {
     songId.value = undefined;
     loadedCountsUserId = "";
     songCounts.value = {};
+    cachedPlaylists.value = undefined;
   }
 
   return {
@@ -199,6 +201,7 @@ export const useLibraryStore = defineStore("library", () => {
     composing,
     songId,
     songCounts,
+    cachedPlaylists,
     filters,
     loadSongCounts,
     getSongCount,

@@ -3,7 +3,16 @@ import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
 import { useMusicApi } from "~/composables/useMusicApi";
-import { computed, onMounted, onScopeDispose, shallowRef, watch, watchEffect, type Ref } from "vue";
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  watch,
+  watchEffect,
+  type Ref,
+} from "vue";
 import { useDebounceFn, useEventBus } from "@vueuse/core";
 import { useNuxtApp } from "#app";
 import { useInfiniteQuery, useQuery, useQueryCache, useQueryState } from "@pinia/colada";
@@ -99,7 +108,61 @@ export function useLibraryQueries() {
       getNextPageParam: (page) => page.nextOffset,
     };
   });
+  const cachedPage = shallowRef<SongPage>();
+  const checkingCache = ref(false);
+  const loadingMore = ref(false);
+  let cacheReadRevision = 0;
+  let loadMoreRevision = 0;
+
   if (import.meta.client) {
+    watch(
+      [
+        () => session.userId,
+        () => session.offlineScope,
+        () => library.filters.playlist,
+        () => library.filters.q,
+        () => app.offline,
+        () => Boolean(songs.data.value),
+      ],
+      ([userId, scope, playlist, q, offline, hasLiveData]) => {
+        const revision = ++cacheReadRevision;
+        cachedPage.value = undefined;
+        if (offline || !userId || !scope || hasLiveData) {
+          checkingCache.value = false;
+          return;
+        }
+        checkingCache.value = true;
+        void import("~/utils/offline-library")
+          .then(({ readOfflineSongPage }) => readOfflineSongPage(scope, { playlist, q }, 0))
+          .then((page) => {
+            if (revision !== cacheReadRevision) {
+              return;
+            }
+            if (!songs.data.value && page.items.length) {
+              cachedPage.value = page;
+            }
+            checkingCache.value = false;
+          })
+          .catch(() => {
+            if (revision === cacheReadRevision) {
+              checkingCache.value = false;
+            }
+          });
+      },
+      { immediate: true },
+    );
+    watch(
+      [
+        () => session.userId,
+        () => library.filters.playlist,
+        () => library.filters.q,
+        () => app.offline,
+      ],
+      () => {
+        loadMoreRevision++;
+        loadingMore.value = false;
+      },
+    );
     if (!nuxtApp.isHydrating) {
       library.loadSongCounts(session.userId);
     }
@@ -176,12 +239,37 @@ export function useLibraryQueries() {
     };
   });
   const player = usePlayerStore();
+  const items = computed(
+    () =>
+      songs.data.value?.pages.flatMap(({ items: pageItems }) => pageItems) ??
+      cachedPage.value?.items ??
+      [],
+  );
+  const hasNextPage = computed(() => Boolean(songs.data.value && songs.hasNextPage.value));
+  const hasMore = computed(() =>
+    songs.data.value ? songs.hasNextPage.value : cachedPage.value?.nextOffset != null,
+  );
+  const searchTotal = computed(() => songs.data.value?.pages[0]?.total ?? cachedPage.value?.total);
+  const syncing = computed(() => !app.offline && songs.isLoading.value && !loadingMore.value);
+
+  async function loadNextPage() {
+    const revision = ++loadMoreRevision;
+    loadingMore.value = true;
+    try {
+      return await songs.loadNextPage();
+    } finally {
+      if (revision === loadMoreRevision) {
+        loadingMore.value = false;
+      }
+    }
+  }
 
   function play(song: Song, coverUrl: string | null) {
     const { filters } = library;
     const scope = session.offlineScope;
-    const loaded = songs.data.value?.pages.flatMap(({ items }) => items) ?? [];
-    const hasMore = Boolean(songs.hasNextPage.value);
+    const loaded = items.value;
+    const live = Boolean(songs.data.value);
+    const hasMoreLive = Boolean(songs.hasNextPage.value);
     const seedSongs = loaded.some((item) => item.id === song.id) ? loaded : [song];
     const queueKey = JSON.stringify([
       "songs",
@@ -196,7 +284,7 @@ export function useLibraryQueries() {
           const { readOfflineSongs } = await import("~/utils/offline-library");
           return (await readOfflineSongs(scope, filters)).map(({ id }) => id);
         }
-        if (!hasMore && loaded.some((item) => item.id === song.id)) {
+        if (live && !hasMoreLive && loaded.some((item) => item.id === song.id)) {
           return loaded.map(({ id }) => id);
         }
         const { _data } = await request<{ ids: string[] }>("/api/songs", {
@@ -210,12 +298,22 @@ export function useLibraryQueries() {
       {
         queueKey,
         seedSongs,
-        needsFullQueue: !app.offline && hasMore,
+        needsFullQueue: !app.offline && (!live || hasMoreLive),
       },
     );
   }
 
-  return { songs, play };
+  return {
+    songs,
+    items,
+    hasNextPage,
+    hasMore,
+    searchTotal,
+    checkingCache,
+    syncing,
+    loadNextPage,
+    play,
+  };
 }
 
 export function usePlaylistQuery() {
@@ -269,6 +367,38 @@ export function usePlaylistQuery() {
       },
     };
   });
+  if (import.meta.client) {
+    let playlistCacheRevision = 0;
+    watch(
+      [
+        () => session.userId,
+        () => session.offlineScope,
+        () => app.offline,
+        () => Boolean(playlists.data.value),
+      ],
+      ([userId, scope, offline, hasLiveData]) => {
+        const revision = ++playlistCacheRevision;
+        if (offline || !userId || !scope || hasLiveData) {
+          library.cachedPlaylists = undefined;
+          return;
+        }
+        if (library.cachedPlaylists?.scope === scope) {
+          return;
+        }
+        library.cachedPlaylists = undefined;
+        void import("~/utils/offline-library")
+          .then(({ readCachedOfflinePlaylists }) => readCachedOfflinePlaylists(scope))
+          .then((summary) => {
+            if (revision !== playlistCacheRevision || playlists.data.value) {
+              return;
+            }
+            library.cachedPlaylists = summary ? { scope, summary } : undefined;
+          })
+          .catch(() => undefined);
+      },
+      { immediate: true },
+    );
+  }
   if (import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) {
     onMounted(() => {
       if (!app.offline && playlists.data.value) {
@@ -297,13 +427,23 @@ export function usePlaylistQuery() {
 
 export function usePlaylistState() {
   const session = useSessionStore();
+  const library = useLibraryStore();
   const app = useAppStore();
   const cache = useQueryCache();
   const key = () => connectionKey(libraryKeys.playlists(session.userId), app.offline);
   const { data, error } = useQueryState<PlaylistSummary>(key);
-  const playlists = computed(() => data.value?.items ?? []);
-  const allCount = computed(() => data.value?.allCount);
-  const defaultCount = computed(() => data.value?.defaultCount);
+  const summary = computed(
+    () =>
+      data.value ??
+      (!app.offline &&
+      session.offlineScope &&
+      library.cachedPlaylists?.scope === session.offlineScope
+        ? library.cachedPlaylists.summary
+        : undefined),
+  );
+  const playlists = computed(() => summary.value?.items ?? []);
+  const allCount = computed(() => summary.value?.allCount);
+  const defaultCount = computed(() => summary.value?.defaultCount);
   const covers = useCoverState(() =>
     playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
   );
