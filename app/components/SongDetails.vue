@@ -5,7 +5,7 @@ import { useAppStore } from "~/stores/app";
 import { useCoverQuery, useSongDetailsState } from "~/composables/useLibraryQueries";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed } from "vue";
-import { X } from "@lucide/vue";
+import { FileText, X } from "@lucide/vue";
 import type { SongDetailsPreview } from "~~/shared/types/library";
 
 const props = defineProps<{ initialSong: SongDetailsPreview; initialCoverUrl?: string }>();
@@ -92,12 +92,13 @@ const emit = defineEmits<{ close: [] }>();
         <span class="loading loading-spinner loading-sm" aria-hidden="true" />
         <span class="sr-only">正在加载歌曲详情…</span>
       </div>
-      <p
+      <div
         v-else-if="!error && !credits.length && !descriptionSegments.length"
-        class="px-4 py-6 text-center text-sm text-base-content/70 sm:px-6"
+        class="flex flex-col items-center justify-center gap-2.5 px-4 py-12 text-sm text-base-content/60 sm:px-6"
       >
-        暂无歌曲详情
-      </p>
+        <FileText class="size-8 shrink-0 opacity-50" :stroke-width="1.5" aria-hidden="true" />
+        <p>暂无歌曲详情</p>
+      </div>
     </div>
     <div
       v-if="credits.length || descriptionSegments.length"

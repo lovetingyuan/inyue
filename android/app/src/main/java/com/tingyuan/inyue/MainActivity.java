@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PlaybackProgressPlugin.class);
+        registerPlugin(SleepTimerPlugin.class);
         registerPlugin(OfflineMediaPlugin.class);
         registerPlugin(NativeThemePlugin.class);
         registerPlugin(AppUpdatePlugin.class);

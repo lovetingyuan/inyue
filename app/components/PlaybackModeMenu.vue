@@ -64,7 +64,7 @@ const current = computed(() => modeMap[props.mode]);
 const triggerLabel = computed(() => `选择播放模式，当前为${current.value.label}`);
 const triggerClass = computed(() =>
   props.variant === "labeled"
-    ? "btn btn-ghost h-11 shrink-0 gap-2 rounded-xl px-3 disabled:opacity-60"
+    ? "btn btn-ghost h-11 shrink-0 gap-2 rounded-xl px-3 font-normal disabled:opacity-60"
     : "btn btn-ghost btn-circle text-neutral-content hover:bg-neutral-content/14 disabled:opacity-60",
 );
 const menuPlacementClass = computed(() =>

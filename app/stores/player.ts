@@ -2,6 +2,15 @@ import { useSessionStore } from "~/stores/session";
 import { useAppStore } from "~/stores/app";
 import { useMusicApi } from "~/composables/useMusicApi";
 import { releaseCoverObjectUrl, retainCoverObjectUrl } from "~/utils/cover-object-urls";
+import {
+  cancelNativeSleepTimer,
+  getNativeSleepTimerState,
+  isNativeSleepTimerAvailable,
+  listenNativeSleepTimer,
+  setNativeSleepTimerDuration,
+  updateNativeSleepTimerBaseVolume,
+} from "~/utils/native-sleep-timer";
+import { SLEEP_TIMER_EXTEND_MINUTES, SLEEP_TIMER_FADE_DURATION_MS } from "~/utils/sleep-timer";
 import { computed, ref, shallowRef, watch } from "vue";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { Capacitor, registerPlugin } from "@capacitor/core";
@@ -13,6 +22,7 @@ import {
   useThrottleFn,
 } from "@vueuse/core";
 import { defineStore } from "pinia";
+import type { NativeSleepTimerState } from "~/types/sleep-timer";
 import type {
   PlaybackMode,
   PlaybackSnapshot,
@@ -44,6 +54,9 @@ export const usePlayerStore = defineStore("player", () => {
   const playing = ref(false);
   const loading = ref(false);
   const error = ref("");
+  const sleepTimerEndAt = ref<number | null>(null);
+  const sleepTimerRemainingSeconds = ref(0);
+  const sleepTimerActive = computed(() => sleepTimerEndAt.value !== null);
   const pendingTrack = shallowRef<Omit<Track, "url">>();
   const currentArtwork = shallowRef<{
     trackId: string;
@@ -83,6 +96,245 @@ export const usePlayerStore = defineStore("player", () => {
   let audioUrl: string | undefined;
   let nativeResumeAfterError = false;
   const cachingTracks = new Set<string>();
+  let webSleepTimerTimeout: ReturnType<typeof setTimeout> | undefined;
+  let webVolumeRestoreTimeout: ReturnType<typeof setTimeout> | undefined;
+  let webSleepTimerFading = false;
+  let nativeSleepTimerListener: PluginListenerHandle | undefined;
+  let nativeSleepTimerListenerPromise: Promise<void> | undefined;
+  let sleepTimerRevision = 0;
+
+  function clearWebVolumeRestore(restoreNow = false) {
+    if (webVolumeRestoreTimeout !== undefined) {
+      clearTimeout(webVolumeRestoreTimeout);
+      webVolumeRestoreTimeout = undefined;
+    }
+    if (restoreNow && audio) {
+      audio.volume = volume.value;
+    }
+  }
+
+  function restoreWebFadeVolume() {
+    clearWebVolumeRestore(false);
+    if (webSleepTimerFading) {
+      webSleepTimerFading = false;
+      if (audio) {
+        audio.volume = volume.value;
+      }
+    }
+  }
+
+  function stopWebSleepTimerSchedule(restoreVolume = true) {
+    if (webSleepTimerTimeout !== undefined) {
+      clearTimeout(webSleepTimerTimeout);
+      webSleepTimerTimeout = undefined;
+    }
+    if (restoreVolume) {
+      restoreWebFadeVolume();
+    }
+  }
+
+  function refreshSleepTimerRemaining() {
+    if (sleepTimerEndAt.value === null) {
+      sleepTimerRemainingSeconds.value = 0;
+      return;
+    }
+    sleepTimerRemainingSeconds.value = Math.ceil(
+      Math.max(0, sleepTimerEndAt.value - Date.now()) / 1000,
+    );
+  }
+
+  function applyNativeSleepTimerState(state: NativeSleepTimerState) {
+    if (state.active && state.remainingMs > 0) {
+      sleepTimerEndAt.value = Date.now() + state.remainingMs;
+    } else {
+      sleepTimerEndAt.value = null;
+    }
+    refreshSleepTimerRemaining();
+    if (state.expired && state.didPause) {
+      app.showToast("已定时停止播放");
+    }
+  }
+
+  function ensureNativeSleepTimerListener() {
+    if (!native || !isNativeSleepTimerAvailable() || nativeSleepTimerListener) {
+      return nativeSleepTimerListenerPromise ?? Promise.resolve();
+    }
+    nativeSleepTimerListenerPromise ??= listenNativeSleepTimer((state) => {
+      if (owner !== requestedOwner) {
+        return;
+      }
+      applyNativeSleepTimerState(state);
+    })
+      .then((handle) => {
+        nativeSleepTimerListener = handle;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        nativeSleepTimerListenerPromise = undefined;
+      });
+    return nativeSleepTimerListenerPromise;
+  }
+
+  function syncFromNativeSleepTimer() {
+    if (!native || !isNativeSleepTimerAvailable()) {
+      return;
+    }
+    const revision = sleepTimerRevision;
+    void ensureNativeSleepTimerListener()
+      .then(() => getNativeSleepTimerState())
+      .then((state) => {
+        if (revision !== sleepTimerRevision || owner !== requestedOwner) {
+          return;
+        }
+        applyNativeSleepTimerState(state);
+      })
+      .catch(() => undefined);
+  }
+
+  function tickWebSleepTimer() {
+    if (webSleepTimerTimeout !== undefined) {
+      clearTimeout(webSleepTimerTimeout);
+      webSleepTimerTimeout = undefined;
+    }
+    if (native || sleepTimerEndAt.value === null) {
+      restoreWebFadeVolume();
+      return;
+    }
+    const remainingMs = sleepTimerEndAt.value - Date.now();
+    if (remainingMs <= 0) {
+      const wasPlaying = Boolean(audio && !audio.paused);
+      const hadFade = webSleepTimerFading;
+      sleepTimerEndAt.value = null;
+      sleepTimerRemainingSeconds.value = 0;
+      webSleepTimerFading = false;
+      if (audio) {
+        if (wasPlaying) {
+          if (hadFade) {
+            audio.volume = 0;
+          }
+          audio.pause();
+          if (hadFade) {
+            clearWebVolumeRestore(false);
+            webVolumeRestoreTimeout = setTimeout(() => {
+              webVolumeRestoreTimeout = undefined;
+              if (audio) {
+                audio.volume = volume.value;
+              }
+            }, 150);
+          }
+        } else if (hadFade) {
+          audio.volume = volume.value;
+        }
+      }
+      if (wasPlaying) {
+        app.showToast("已定时停止播放");
+      }
+      return;
+    }
+
+    if (SLEEP_TIMER_FADE_DURATION_MS > 0 && remainingMs <= SLEEP_TIMER_FADE_DURATION_MS) {
+      if (audio && !audio.paused) {
+        webSleepTimerFading = true;
+        const progress = Math.max(0, Math.min(1, remainingMs / SLEEP_TIMER_FADE_DURATION_MS));
+        audio.volume = volume.value * progress ** 1.5;
+      } else if (webSleepTimerFading) {
+        restoreWebFadeVolume();
+      }
+      webSleepTimerTimeout = setTimeout(tickWebSleepTimer, Math.min(100, remainingMs));
+      return;
+    }
+
+    if (webSleepTimerFading) {
+      restoreWebFadeVolume();
+    }
+    const delay = Math.min(remainingMs - SLEEP_TIMER_FADE_DURATION_MS, 5000);
+    webSleepTimerTimeout = setTimeout(tickWebSleepTimer, Math.max(100, delay));
+  }
+
+  const { pause: stopSleepTimerCountdown, resume: startSleepTimerCountdown } = useIntervalFn(
+    refreshSleepTimerRemaining,
+    1000,
+    { immediate: false },
+  );
+
+  watch(
+    [sleepTimerEndAt, visibility],
+    ([endAt, docVisibility]) => {
+      stopSleepTimerCountdown();
+      refreshSleepTimerRemaining();
+      if (endAt !== null) {
+        if (docVisibility === "visible") {
+          startSleepTimerCountdown();
+        }
+        if (!native) {
+          tickWebSleepTimer();
+        }
+        if (native && docVisibility === "visible") {
+          syncFromNativeSleepTimer();
+        }
+      }
+    },
+    { flush: "sync" },
+  );
+
+  async function applySleepTimerDurationMs(durationMs: number) {
+    if (!Number.isFinite(durationMs) || durationMs <= 0) {
+      await cancelSleepTimer();
+      return;
+    }
+    const revision = ++sleepTimerRevision;
+    if (native && isNativeSleepTimerAvailable()) {
+      await ensureNativeSleepTimerListener();
+      if (revision !== sleepTimerRevision) {
+        return;
+      }
+      sleepTimerEndAt.value = Date.now() + durationMs;
+      refreshSleepTimerRemaining();
+      try {
+        const state = await setNativeSleepTimerDuration({
+          durationMs,
+          baseVolume: volume.value,
+          fadeDurationMs: SLEEP_TIMER_FADE_DURATION_MS,
+        });
+        if (revision === sleepTimerRevision) {
+          applyNativeSleepTimerState(state);
+        }
+      } catch {
+        if (revision === sleepTimerRevision) {
+          sleepTimerEndAt.value = null;
+          sleepTimerRemainingSeconds.value = 0;
+        }
+      }
+      return;
+    }
+    stopWebSleepTimerSchedule(true);
+    sleepTimerEndAt.value = Date.now() + durationMs;
+    refreshSleepTimerRemaining();
+    tickWebSleepTimer();
+  }
+
+  function setSleepTimerDuration(minutes: number) {
+    return applySleepTimerDurationMs(Math.round(minutes * 60_000));
+  }
+
+  function extendSleepTimer(minutes = SLEEP_TIMER_EXTEND_MINUTES) {
+    if (sleepTimerEndAt.value === null) {
+      return Promise.resolve();
+    }
+    const nextRemainingMs =
+      Math.max(0, sleepTimerEndAt.value - Date.now()) + Math.round(minutes * 60_000);
+    return applySleepTimerDurationMs(nextRemainingMs);
+  }
+
+  async function cancelSleepTimer() {
+    sleepTimerRevision++;
+    stopWebSleepTimerSchedule(true);
+    sleepTimerEndAt.value = null;
+    sleepTimerRemainingSeconds.value = 0;
+    if (native && isNativeSleepTimerAvailable()) {
+      await cancelNativeSleepTimer().catch(() => undefined);
+    }
+  }
 
   function abortQueueSync() {
     queueSync?.abort();
@@ -506,6 +758,7 @@ export const usePlayerStore = defineStore("player", () => {
     if (Capacitor.isPluginAvailable("PlaybackProgress")) {
       nativeProgress = registerPlugin<NonNullable<typeof nativeProgress>>("PlaybackProgress");
     }
+    syncFromNativeSleepTimer();
   }
 
   function webAudio() {
@@ -518,11 +771,15 @@ export const usePlayerStore = defineStore("player", () => {
       position.value = audio?.currentTime ?? 0;
     };
     audio.onplay = () => {
+      clearWebVolumeRestore(true);
       playing.value = true;
     };
     audio.onpause = () => {
       if (audio) {
         position.value = audio.currentTime;
+      }
+      if (webSleepTimerFading) {
+        restoreWebFadeVolume();
       }
       playing.value = false;
       loading.value = false;
@@ -782,7 +1039,10 @@ export const usePlayerStore = defineStore("player", () => {
       }
       output.src = audioUrl ?? source;
       output.loop = mode.value === "single";
-      output.volume = volume.value;
+      clearWebVolumeRestore(false);
+      if (!webSleepTimerFading) {
+        output.volume = volume.value;
+      }
       output.currentTime = time;
       if (autoplay) {
         playWeb(output);
@@ -1328,11 +1588,19 @@ export const usePlayerStore = defineStore("player", () => {
       return;
     }
     volume.value = value;
+    clearWebVolumeRestore(false);
     if (player) {
       await player.setPlaybackVolume({ volume: value });
+      if (isNativeSleepTimerAvailable()) {
+        void updateNativeSleepTimerBaseVolume(value).catch(() => undefined);
+      }
     }
     if (audio) {
-      audio.volume = value;
+      if (webSleepTimerFading) {
+        tickWebSleepTimer();
+      } else {
+        audio.volume = value;
+      }
     }
   }
 
@@ -1377,6 +1645,7 @@ export const usePlayerStore = defineStore("player", () => {
 
   async function clearQueue() {
     abortQueueSync();
+    await cancelSleepTimer();
     webPlayback = undefined;
     nativeQueueSynced = false;
     resetQueue();
@@ -1442,11 +1711,15 @@ export const usePlayerStore = defineStore("player", () => {
   async function release() {
     const output = player;
     const statusListener = listener;
+    const sleepListener = nativeSleepTimerListener;
     listener = undefined;
+    nativeSleepTimerListener = undefined;
+    nativeSleepTimerListenerPromise = undefined;
     nativeProgress = undefined;
     player = undefined;
     nativeQueueSynced = false;
     nativeResumeAfterError = false;
+    await cancelSleepTimer();
     if (audio) {
       audio.ontimeupdate = audio.onplay = audio.onpause = audio.onended = audio.onerror = null;
       audio.onloadstart = audio.onwaiting = audio.oncanplay = audio.onplaying = null;
@@ -1464,7 +1737,7 @@ export const usePlayerStore = defineStore("player", () => {
       }
     }
     audio = undefined;
-    await Promise.allSettled([statusListener?.remove()]);
+    await Promise.allSettled([statusListener?.remove(), sleepListener?.remove()]);
     await Promise.allSettled([output?.release()]);
   }
 
@@ -1481,6 +1754,7 @@ export const usePlayerStore = defineStore("player", () => {
     mediaWrites?.abort();
     mediaWrites = userId ? new AbortController() : undefined;
     webPlayback = undefined;
+    void cancelSleepTimer();
     audio?.pause();
     void player?.pause().catch(() => undefined);
     resetQueue();
@@ -1642,6 +1916,7 @@ export const usePlayerStore = defineStore("player", () => {
     pendingTrack.value = { ...track, coverUrl: pendingCoverUrl };
     error.value = "";
     webPlayback = undefined;
+    void cancelSleepTimer();
     audio?.pause();
     let backgroundSync: (() => void) | undefined;
     try {
@@ -1707,6 +1982,9 @@ export const usePlayerStore = defineStore("player", () => {
     playing: computed(() => !pendingTrack.value && playing.value),
     loading: computed(() => Boolean(pendingTrack.value) || loading.value),
     error,
+    sleepTimerEndAt,
+    sleepTimerRemainingSeconds,
+    sleepTimerActive,
     setOwner,
     play,
     playQueuedTrack: (trackId: string) => run(() => load(trackId, 0, true)),
@@ -1714,6 +1992,9 @@ export const usePlayerStore = defineStore("player", () => {
     step: (direction: number) => run(() => step(direction)),
     seek: (time: number) => run(() => seek(time)),
     setVolume: (value: number) => run(() => setVolume(value)),
+    setSleepTimerDuration,
+    extendSleepTimer,
+    cancelSleepTimer,
     updateTrackMetadata(song: Song) {
       const apply = <T extends Omit<Track, "url">>(track: T): T =>
         track.id === song.id

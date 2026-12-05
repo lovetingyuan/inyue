@@ -32,17 +32,33 @@ function rangeValue(event: Event) {
   --slider-stop: calc(
     var(--range-thumb-size) / 2 + (100% - var(--range-thumb-size)) * var(--slider-value)
   );
-  background: linear-gradient(
-      90deg,
-      currentColor var(--slider-stop),
-      color-mix(in oklab, currentColor 24%, transparent) 0
-    )
-    center / 100% 0.375rem no-repeat;
+  --slider-track: linear-gradient(
+    90deg,
+    currentColor var(--slider-stop),
+    color-mix(in oklab, currentColor 24%, transparent) 0
+  );
+}
+
+.range::-webkit-slider-runnable-track {
+  border-radius: 9999px;
+  background: var(--slider-track);
+}
+
+.range::-moz-range-track {
+  border-radius: 9999px;
+  background: var(--slider-track);
 }
 
 @media (forced-colors: active) {
   .range {
     appearance: auto;
+  }
+
+  .range::-webkit-slider-runnable-track {
+    background: none;
+  }
+
+  .range::-moz-range-track {
     background: none;
   }
 }

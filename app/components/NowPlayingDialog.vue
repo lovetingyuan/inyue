@@ -6,6 +6,7 @@ import PlaybackSlider from "~/components/PlaybackSlider.vue";
 import PlaybackProgress from "~/components/PlaybackProgress.vue";
 import PlaybackModeMenu from "~/components/PlaybackModeMenu.vue";
 import PlayPauseButton from "~/components/PlayPauseButton.vue";
+import SleepTimerMenu from "~/components/SleepTimerMenu.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import {
   computed,
@@ -67,6 +68,7 @@ const modalBox = useTemplateRef("modalBox");
 const progressBar = useTemplateRef("progressBar");
 const playPauseButton = useTemplateRef("playPauseButton");
 const modeMenu = useTemplateRef("modeMenu");
+const sleepTimerMenu = useTemplateRef("sleepTimerMenu");
 const coverToggle = useTemplateRef<HTMLElement>("coverToggle");
 const lyricsToggle = useTemplateRef<HTMLButtonElement>("lyricsToggle");
 const dialogOpen = ref(false);
@@ -150,6 +152,7 @@ function resetTransition() {
 function finishClose() {
   cancelUnmount();
   modeMenu.value?.closeMenu();
+  sleepTimerMenu.value?.closeMenu();
   if (dialogOpen.value) {
     return;
   }
@@ -213,6 +216,7 @@ async function requestClose() {
     return;
   }
   modeMenu.value?.closeMenu();
+  sleepTimerMenu.value?.closeMenu();
   if (!track.value || !canStartNowPlayingTransition()) {
     dialog.value.close();
     return;
@@ -304,7 +308,10 @@ function focusPlayPause() {
 
 defineExpose({
   open,
-  close: () => dialog.value?.close(),
+  close: () => {
+    sleepTimerMenu.value?.closeMenu();
+    dialog.value?.close();
+  },
   focusPlayPause,
 });
 </script>
@@ -326,7 +333,7 @@ defineExpose({
       @transitionend="handleBoxTransitionEnd"
     >
       <header
-        class="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 pt-[calc(0.5rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-1 sm:pt-3"
+        class="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-[calc(0.5rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-1 sm:px-5 sm:pt-3"
       >
         <button
           type="button"
@@ -344,19 +351,21 @@ defineExpose({
         >
           正在播放
         </h2>
-        <AsyncButton
-          v-if="track"
-          class="btn btn-ghost btn-circle min-h-11 min-w-11 justify-self-end"
-          aria-label="分享歌曲"
-          title="分享歌曲"
-          :loading="sharing"
-          :disabled="sharing"
-          :action="shareCurrentTrack"
-        >
-          <template #icon>
-            <Share2 class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
-          </template>
-        </AsyncButton>
+        <div v-if="track" class="flex items-center justify-end gap-1 justify-self-end">
+          <SleepTimerMenu ref="sleepTimerMenu" />
+          <AsyncButton
+            class="btn btn-ghost btn-circle min-h-11 min-w-11"
+            aria-label="分享歌曲"
+            title="分享歌曲"
+            :loading="sharing"
+            :disabled="sharing"
+            :action="shareCurrentTrack"
+          >
+            <template #icon>
+              <Share2 class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+            </template>
+          </AsyncButton>
+        </div>
       </header>
       <div
         v-if="contentMounted && track"
