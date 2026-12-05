@@ -259,7 +259,7 @@ export const usePlayerStore = defineStore("player", () => {
 
   watch(
     [sleepTimerEndAt, visibility],
-    ([endAt, docVisibility]) => {
+    ([endAt, docVisibility], [, previousVisibility], onCleanup) => {
       stopSleepTimerCountdown();
       refreshSleepTimerRemaining();
       if (endAt !== null) {
@@ -270,7 +270,14 @@ export const usePlayerStore = defineStore("player", () => {
           tickWebSleepTimer();
         }
         if (native && docVisibility === "visible") {
-          syncFromNativeSleepTimer();
+          if (previousVisibility !== "visible" && typeof requestAnimationFrame === "function") {
+            const frame = requestAnimationFrame(() => {
+              syncFromNativeSleepTimer();
+            });
+            onCleanup(() => cancelAnimationFrame(frame));
+          } else {
+            syncFromNativeSleepTimer();
+          }
         }
       }
     },
@@ -405,10 +412,24 @@ export const usePlayerStore = defineStore("player", () => {
   );
   watch(
     [id, playing, pendingTrack, visibility, nativeLoadTarget, nativeSeeking],
-    () => {
+    ([, , , docVisibility], [, , , previousVisibility], onCleanup) => {
       nativeRead = undefined;
       sampledPosition.value = undefined;
       stopProgressSampling();
+      if (
+        native &&
+        docVisibility === "visible" &&
+        previousVisibility !== "visible" &&
+        typeof requestAnimationFrame === "function"
+      ) {
+        const frame = requestAnimationFrame(() => {
+          if (sampleProgress() && playing.value) {
+            startProgressSampling();
+          }
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+        return;
+      }
       if (sampleProgress() && playing.value) {
         startProgressSampling();
       }

@@ -18,7 +18,7 @@ if (!import.meta.dev && dsn) {
     enableLogs: true,
     dataCollection: sentryDataCollection,
     replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: 1,
+    replaysOnErrorSampleRate: native ? 0 : 1,
   };
 
   if (native) {

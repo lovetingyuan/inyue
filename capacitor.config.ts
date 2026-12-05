@@ -7,13 +7,16 @@ export default {
   appId: "com.tingyuan.inyue",
   appName: "inYue",
   webDir: ".output-capacitor/public",
-  ...(liveReload
-    ? { server: { url: devOrigin }, android: { appendUserAgent: androidDevUserAgent } }
-    : {}),
+  ...(liveReload ? { server: { url: devOrigin } } : {}),
+  android: {
+    resolveServiceWorkerRequests: false,
+    ...(liveReload ? { appendUserAgent: androidDevUserAgent } : {}),
+  },
   loggingBehavior: "none",
   plugins: {
     SystemBars: {
       insetsHandling: "css",
+      initialViewportFitValueHint: "cover",
     },
     SocialLogin: {
       providers: {

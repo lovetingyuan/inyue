@@ -351,49 +351,7 @@ export default defineNuxtConfig({
           }
         : {}),
       pwa: {
-        disable: process.env.NODE_ENV === "development",
-        generateSW: {
-          skipWaiting: false,
-          globPatterns: ["build-info.js"],
-          manifestTransforms: [
-            (entries) => ({
-              // Capacitor intercepts /favicon.ico and serves navigation from the APK.
-              manifest: entries.filter(({ url }) => !/(?:^|\/)favicon\.ico$|\.html$/.test(url)),
-              warnings: [],
-            }),
-          ],
-          ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(?:time|hash)$/],
-          runtimeCaching: [
-            {
-              urlPattern: ({ url, request }) =>
-                url.pathname === "/api/auth-providers" &&
-                !url.search &&
-                request.cache !== "no-store" &&
-                request.credentials === "omit" &&
-                !request.headers.has("authorization"),
-              handler: "NetworkFirst",
-              options: {
-                cacheName: "inyue-android-public-api-v1",
-                networkTimeoutSeconds: 3,
-                cacheableResponse: { statuses: [200] },
-                expiration: { maxEntries: 3, maxAgeSeconds: 86_400, purgeOnQuotaError: true },
-              },
-            },
-            {
-              urlPattern: ({ request, sameOrigin, url }) =>
-                sameOrigin &&
-                !request.headers.has("authorization") &&
-                /^(image|script|style|font|worker)$/.test(request.destination) &&
-                /^\/(?:assets|_nuxt)\//.test(url.pathname),
-              handler: "CacheFirst",
-              options: {
-                cacheName: "inyue-android-assets-v1",
-                cacheableResponse: { statuses: [200] },
-                expiration: { maxEntries: 64, maxAgeSeconds: 2_592_000, purgeOnQuotaError: true },
-              },
-            },
-          ],
-        },
+        disable: true,
       },
       auth: { clientOnly: process.env.NODE_ENV !== "development" },
       hooks: {

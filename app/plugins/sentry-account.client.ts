@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { getClient, setUser } from "@sentry/nuxt";
 import { defineNuxtPlugin } from "#app";
 import { watch } from "vue";
@@ -18,6 +19,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       },
       { immediate: true, flush: "sync" },
     );
+
+    if (Capacitor.isNativePlatform()) {
+      return;
+    }
 
     const loadReplay = () => {
       void import("~/utils/sentry-replay")
