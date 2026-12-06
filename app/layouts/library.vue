@@ -7,6 +7,8 @@ import PlaylistNavigation from "~/components/PlaylistNavigation.vue";
 import AccountAvatar from "~/components/AccountAvatar.vue";
 import AppUpdateDialog from "~/components/AppUpdateDialog.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
+import SleepTimerBadge from "~/components/SleepTimerBadge.vue";
+import SleepTimerCancelDialog from "~/components/SleepTimerCancelDialog.vue";
 import {
   computed,
   nextTick,
@@ -53,6 +55,7 @@ const mobileSearchExpanded = computed(
 );
 const playlistEditor = useTemplateRef("playlistEditor");
 const updateDialog = useTemplateRef("updateDialog");
+const sleepTimerCancelDialog = useTemplateRef("sleepTimerCancelDialog");
 provide(openAppUpdateDialogKey, () => updateDialog.value?.open());
 const drawerTrigger = useTemplateRef<HTMLButtonElement>("drawerTrigger");
 const drawerClose = useTemplateRef<HTMLButtonElement>("drawerClose");
@@ -208,9 +211,10 @@ if (native.value) {
           >
             <Menu class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
           </button>
-          <span class="text-xl font-bold tracking-tight">
+          <span class="text-xl font-bold tracking-tight whitespace-nowrap">
             inYue <small v-if="isDev" class="text-xs font-medium text-base-content/65">dev</small>
           </span>
+          <SleepTimerBadge @click="sleepTimerCancelDialog?.open()" />
           <button
             v-if="native && update.hasUpdate"
             type="button"
@@ -287,20 +291,26 @@ if (native.value) {
         aria-label="应用导航"
         @keydown.esc="drawerOpen = false"
       >
-        <div class="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
+        <div class="flex shrink-0 items-center justify-between gap-2 py-3 pr-3 pl-4">
           <div class="flex min-w-0 items-center gap-2">
             <NuxtLink
               to="/"
-              class="flex min-h-10 items-center gap-2.5 rounded-field"
+              class="flex min-h-10 shrink-0 items-center gap-2 rounded-field"
               aria-label="inYue 曲库"
               @click="drawerOpen = false"
             >
               <img src="/assets/icon/inyue.svg" width="36" height="36" class="shrink-0" alt="" />
-              <span class="text-xl font-bold tracking-tight">
+              <span class="text-xl font-bold tracking-tight whitespace-nowrap">
                 inYue
                 <small v-if="isDev" class="text-xs font-medium text-base-content/65">dev</small>
               </span>
             </NuxtLink>
+            <SleepTimerBadge
+              @click="
+                drawerOpen = false;
+                sleepTimerCancelDialog?.open();
+              "
+            />
             <button
               v-if="native && update.hasUpdate"
               type="button"
@@ -366,5 +376,6 @@ if (native.value) {
     </div>
     <PlaylistEditorDialog :key="userId" ref="playlistEditor" />
     <AppUpdateDialog v-if="native" ref="updateDialog" />
+    <SleepTimerCancelDialog ref="sleepTimerCancelDialog" />
   </div>
 </template>
