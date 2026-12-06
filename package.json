@@ -22,6 +22,7 @@
     "build:mobile": "nuxt generate --envName capacitor",
     "generate": "nuxt generate",
     "typecheck": "nuxt typecheck",
+    "test": "node --test scripts/verify-auth-media.mjs",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix --deny-warnings .",
     "preview": "npm run build && wrangler dev --config .output/server/wrangler.json",
@@ -80,9 +81,13 @@
     "typescript": "~6.0.3",
     "vite-plugin-dom-source": "^1.0.2",
     "vue-tsc": "^3.3.14",
-    "wrangler": "^4.160.0"
+    "wrangler": "^4.171.0"
   },
   "overrides": {
+    "@capacitor/cli": { "tar": "^8.1.3" },
+    "@mapbox/node-pre-gyp": { "tar": "^8.1.3" },
+    "@sentry/bundler-plugins": { "glob": "^14.0.7" },
+    "archiver": { "readdir-glob": "^4.0.0" },
     "@aparajita/capacitor-secure-storage": {
       "@capacitor/android": "$@capacitor/android",
       "@capacitor/app": "$@capacitor/app",

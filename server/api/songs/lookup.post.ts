@@ -1,10 +1,10 @@
-import { createError, defineEventHandler, readBody, setResponseHeader } from "h3";
+import { createError, defineEventHandler, getQuery, readBody, setResponseHeader } from "h3";
 import { and, eq, inArray } from "drizzle-orm";
 import { requireAccountSession } from "~~/server/utils/account-session";
 import { offlineOwnerHeader } from "~~/shared/offline-library";
 import { songs } from "../../database/library-schema";
 import { libraryDatabase } from "../../utils/library";
-import { songFields } from "../../utils/library-songs";
+import { songFields, songSummaryFields } from "../../utils/library-songs";
 
 function validIds(value: unknown): value is string[] {
   return (
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   }
   const db = libraryDatabase(event);
   const items = await db
-    .select(songFields)
+    .select(getQuery(event).summary === "true" ? songSummaryFields : songFields)
     .from(songs)
     .where(and(eq(songs.ownerId, user.id), inArray(songs.id, ids)))
     .all();

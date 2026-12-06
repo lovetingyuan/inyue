@@ -16,7 +16,7 @@ import {
 import { useDebounceFn, useEventBus } from "@vueuse/core";
 import { useNuxtApp } from "#app";
 import { useInfiniteQuery, useQuery, useQueryCache, useQueryState } from "@pinia/colada";
-import type { PlaylistSummary, Song, SongDetails, SongPage } from "~~/shared/types/library";
+import type { PlaylistSummary, SongSummary, SongDetails, SongPage } from "~~/shared/types/library";
 import { releaseCoverObjectUrl, retainCoverObjectUrl } from "~/utils/cover-object-urls";
 import { responseStatus } from "~/utils/library-error";
 import { libraryKeys, offlineAudioChanged } from "~/utils/music-query-keys";
@@ -42,7 +42,7 @@ export function useLibraryQueries() {
     if (!import.meta.client || !userId || filters.q) {
       return;
     }
-    if (!filters.playlist && page.nextOffset === null) {
+    if (!filters.playlist && page.nextCursor === null) {
       const knownPlaylists = queryCache.getQueryData<PlaylistSummary>(
         libraryKeys.playlists(userId),
       );
@@ -54,12 +54,12 @@ export function useLibraryQueries() {
       return;
     }
     const current = library.getSongCount(filters.playlist);
-    if (page.nextOffset === null || current === undefined || current < page.items.length) {
+    if (page.nextCursor === null || current === undefined || current < page.items.length) {
       library.setSongCount(userId, filters.playlist, page.items.length);
     }
   }
 
-  const songs = useInfiniteQuery<SongPage, Error, number>(() => {
+  const songs = useInfiniteQuery<SongPage, Error, string>(() => {
     const userId = session.userId;
     const filters = library.filters;
     const scope = session.offlineScope;
@@ -70,7 +70,7 @@ export function useLibraryQueries() {
       // The HTTP request already retries once.
       retry: 0,
       ssrCatchError: true,
-      initialPageParam: 0,
+      initialPageParam: "",
       query: async ({ pageParam, signal }) => {
         if (offline && scope) {
           const { readOfflineSongPage } = await import("~/utils/offline-library");
@@ -78,12 +78,12 @@ export function useLibraryQueries() {
         }
         try {
           const { _data } = await request<SongPage>("/api/songs", {
-            query: { ...filters, offset: pageParam },
+            query: { ...filters, summary: true, cursor: pageParam || undefined },
             retry: 1,
             signal,
           });
           if (_data && !signal.aborted) {
-            if (pageParam === 0) {
+            if (!pageParam) {
               syncSongPageCounts(userId, filters, _data);
             }
             if (scope) {
@@ -91,7 +91,7 @@ export function useLibraryQueries() {
               await saveOfflineSongs(scope, _data.items).catch(() => undefined);
             }
           }
-          return _data ?? { items: [], nextOffset: null };
+          return _data ?? { items: [], nextCursor: null };
         } catch (cause) {
           if (
             import.meta.client &&
@@ -105,7 +105,7 @@ export function useLibraryQueries() {
           throw cause;
         }
       },
-      getNextPageParam: (page) => page.nextOffset,
+      getNextPageParam: (page) => page.nextCursor,
     };
   });
   const cachedPage = shallowRef<SongPage>();
@@ -133,7 +133,7 @@ export function useLibraryQueries() {
         }
         checkingCache.value = true;
         void import("~/utils/offline-library")
-          .then(({ readOfflineSongPage }) => readOfflineSongPage(scope, { playlist, q }, 0))
+          .then(({ readOfflineSongPage }) => readOfflineSongPage(scope, { playlist, q }))
           .then((page) => {
             if (revision !== cacheReadRevision) {
               return;
@@ -219,7 +219,7 @@ export function useLibraryQueries() {
           if (!song) {
             throw new Error("歌曲详情尚未缓存。");
           }
-          return song;
+          return { ...song, lyrics: song.lyrics ?? null };
         }
         try {
           const { _data } = await request<SongDetails>(`/api/songs/${id}`, { signal });
@@ -247,7 +247,7 @@ export function useLibraryQueries() {
   );
   const hasNextPage = computed(() => Boolean(songs.data.value && songs.hasNextPage.value));
   const hasMore = computed(() =>
-    songs.data.value ? songs.hasNextPage.value : cachedPage.value?.nextOffset != null,
+    songs.data.value ? songs.hasNextPage.value : cachedPage.value?.nextCursor != null,
   );
   const searchTotal = computed(() => songs.data.value?.pages[0]?.total ?? cachedPage.value?.total);
   const syncing = computed(() => !app.offline && songs.isLoading.value && !loadingMore.value);
@@ -264,7 +264,7 @@ export function useLibraryQueries() {
     }
   }
 
-  function play(song: Song, coverUrl: string | null) {
+  function play(song: SongSummary, coverUrl: string | null) {
     const { filters } = library;
     const scope = session.offlineScope;
     const loaded = items.value;

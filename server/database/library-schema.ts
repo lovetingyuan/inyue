@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, sqliteView, text } from "drizzle-orm/sqlite-core";
 
 export const files = sqliteTable("library_file", {
   id: text().primaryKey().notNull(),
@@ -8,7 +8,13 @@ export const files = sqliteTable("library_file", {
   state: text({ enum: ["pending", "ready", "delete"] }).notNull(),
   createdAt: integer("created_at").notNull(),
   quotaBytes: integer("quota_bytes").notNull(),
+  replacesId: text("replaces_id"),
 });
+
+export const quotaUsage = sqliteView("library_quota_usage", {
+  ownerId: text("owner_id").notNull(),
+  bytes: integer().notNull(),
+}).existing();
 
 export const songs = sqliteTable("song", {
   id: text().primaryKey().notNull(),

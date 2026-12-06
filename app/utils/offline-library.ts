@@ -4,8 +4,16 @@ import type {
   PlaylistSummary,
   Song,
   SongDetails,
+  SongListItem,
   SongPage,
 } from "~~/shared/types/library";
+import {
+  isAfterSongCursor,
+  matchesLibrarySearch,
+  normalizeLibrarySearch,
+  parseSongCursor,
+  songCursor,
+} from "~~/shared/library-search";
 import { offlineSessionKey } from "~~/shared/offline-library";
 import type { OfflineAccount, OfflineState } from "~/types/offline-library";
 import { buildAllSongCounts } from "~/utils/song-count-cache";
@@ -127,7 +135,7 @@ function songKey(scope: string, id: string) {
 }
 
 interface StoredSong {
-  song: SongDetails;
+  song: SongListItem & Partial<Pick<SongDetails, "lyrics">>;
   expires: number;
 }
 
@@ -136,12 +144,18 @@ interface StoredPlaylists {
   expires: number;
 }
 
-export function saveOfflineSongs(scope: string, songs: SongDetails[]) {
+export function saveOfflineSongs(scope: string, songs: StoredSong["song"][]) {
   const expires = Date.now() + offlineMaxAge;
-  return withOfflineStore(scope, "readwrite", (store) => {
-    for (const song of songs) {
-      store.put({ song, expires }, songKey(scope, song.id));
-    }
+  return withOfflineStore(scope, "readwrite", async (store) => {
+    await Promise.all(
+      songs.map(async (song) => {
+        const key = songKey(scope, song.id);
+        const previous =
+          "lyrics" in song ? undefined : await idbResult<StoredSong | undefined>(store.get(key));
+        const lyrics = song.lyrics ?? previous?.song.lyrics;
+        store.put({ song: lyrics === undefined ? song : { ...song, lyrics }, expires }, key);
+      }),
+    );
   });
 }
 
@@ -160,7 +174,9 @@ async function readStoredOfflinePlaylists(scope: string) {
     return { storedPlaylists, storedSongs };
   });
   const now = Date.now();
-  const hasStoredPlaylists = Boolean(result?.storedPlaylists && result.storedPlaylists.expires > now);
+  const hasStoredPlaylists = Boolean(
+    result?.storedPlaylists && result.storedPlaylists.expires > now,
+  );
   const playlists = hasStoredPlaylists ? (result?.storedPlaylists?.items ?? []) : [];
   const songs = (result?.storedSongs ?? []).flatMap(({ song, expires }) =>
     expires > now ? [song] : [],
@@ -197,6 +213,14 @@ export async function readOfflineSong(scope: string, id: string) {
   return entry && entry.expires > Date.now() ? entry.song : undefined;
 }
 
+export async function readOfflineSongIds(scope: string) {
+  const prefix = songKey(scope, "");
+  const keys = await withOfflineStore(scope, "readonly", (store) =>
+    idbResult(store.getAllKeys(scopedKeys(prefix))),
+  );
+  return (keys ?? []).flatMap((key) => (typeof key === "string" ? [key.slice(prefix.length)] : []));
+}
+
 export async function readOfflineSongs(
   scope: string,
   filters: { q?: string; playlist?: string } = {},
@@ -205,16 +229,16 @@ export async function readOfflineSongs(
     idbResult<StoredSong[]>(store.getAll(scopedKeys(songKey(scope, "")))),
   );
   const now = Date.now();
-  const term = filters.q?.trim().slice(0, 250).toLowerCase();
+  const term = normalizeLibrarySearch(filters.q ?? "");
   return (entries ?? [])
     .flatMap(({ song, expires }) => (expires > now ? [song] : []))
     .filter(
-      ({ playlistIds, title, artist, album }) =>
+      (song) =>
         (!filters.playlist ||
           (filters.playlist === "default"
-            ? !playlistIds.length
-            : playlistIds.includes(filters.playlist))) &&
-        (!term || [title, artist, album].some((value) => value?.toLowerCase().includes(term))),
+            ? !song.playlistIds.length
+            : song.playlistIds.includes(filters.playlist))) &&
+        (!term || matchesLibrarySearch(song, term)),
     )
     .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
 }
@@ -222,19 +246,29 @@ export async function readOfflineSongs(
 export async function readOfflineSongPage(
   scope: string,
   filters: { q: string; playlist: string },
-  offset: number,
+  cursor?: string,
 ): Promise<SongPage> {
   const songs = await readOfflineSongs(scope, filters);
+  const boundary = cursor && parseSongCursor(cursor);
+  const remaining = boundary ? songs.filter((song) => isAfterSongCursor(song, boundary)) : songs;
+  const items = remaining.slice(0, 50);
+  const last = items.at(-1);
   return {
-    items: songs.slice(offset, offset + 50),
-    nextOffset: offset + 50 < songs.length ? offset + 50 : null,
+    items,
+    nextCursor: remaining.length > items.length && last ? songCursor(last) : null,
     total: filters.q ? songs.length : undefined,
   };
 }
 
 export function removeOfflineSong(scope: string, id: string) {
+  return removeOfflineSongs(scope, [id]);
+}
+
+export function removeOfflineSongs(scope: string, ids: readonly string[]) {
   return withOfflineStore(scope, "readwrite", (store) => {
-    store.delete(songKey(scope, id));
+    for (const id of ids) {
+      store.delete(songKey(scope, id));
+    }
   });
 }
 

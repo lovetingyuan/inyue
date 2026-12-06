@@ -5,7 +5,8 @@ import { libraryDatabase } from "./library";
 import { formText, uploadForm } from "./library-upload";
 
 const { ownerId: _ownerId, ...fields } = getTableColumns(songs);
-export { fields as songFields };
+const { lyrics: _lyrics, ...summaryFields } = fields;
+export { fields as songFields, summaryFields as songSummaryFields };
 
 export function songMetadata(form: Awaited<ReturnType<typeof uploadForm>>) {
   const year = formText(form, "year", 4);

@@ -15,8 +15,8 @@ export interface Song {
 }
 
 export interface SongPage {
-  items: SongDetails[];
-  nextOffset: number | null;
+  items: SongListItem[];
+  nextCursor: string | null;
   total?: number;
 }
 
@@ -33,8 +33,14 @@ export interface PlaylistSummary {
   defaultCount: number;
 }
 
-export interface SongDetails extends Song {
+export type SongSummary = Omit<Song, "lyrics">;
+
+export interface SongListItem extends SongSummary {
   playlistIds: string[];
+}
+
+export interface SongDetails extends SongListItem {
+  lyrics: string | null;
 }
 
 export type SongDetailsPreview = Pick<

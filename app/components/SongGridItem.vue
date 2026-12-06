@@ -6,13 +6,13 @@ import MusicArtwork from "~/components/MusicArtwork.vue";
 import PlayingBars from "~/components/PlayingBars.vue";
 import SongActionMenu from "~/components/SongActionMenu.vue";
 import type { SongLayoutPreference } from "~/types/song-layout";
-import type { SongDetails } from "~~/shared/types/library";
+import type { SongListItem } from "~~/shared/types/library";
 
 defineOptions({ name: "SongGridItem" });
 
 const props = defineProps<{
   layout: Exclude<SongLayoutPreference, "list">;
-  song: SongDetails;
+  song: SongListItem;
   coverUrl?: string;
   active: boolean;
   playing: boolean;
@@ -31,13 +31,13 @@ const sizesByLayout = {
 };
 
 const emit = defineEmits<{
-  play: [SongDetails];
-  details: [SongDetails];
-  edit: [SongDetails];
-  playlists: [SongDetails];
-  share: [SongDetails];
-  download: [SongDetails];
-  delete: [SongDetails];
+  play: [SongListItem];
+  details: [SongListItem];
+  edit: [SongListItem];
+  playlists: [SongListItem];
+  share: [SongListItem];
+  download: [SongListItem];
+  delete: [SongListItem];
 }>();
 
 const item = useTemplateRef<HTMLLIElement>("item");

@@ -9,6 +9,7 @@ import type {
   PlaylistSummary,
   Song,
   SongDetails,
+  SongListItem,
   SongPage,
 } from "~~/shared/types/library";
 import { accountQueryKey, libraryKeys } from "~/utils/music-query-keys";
@@ -137,7 +138,7 @@ export function useLibraryDelete() {
         return;
       }
       if (kind === "song") {
-        const listed =
+        const listed: SongListItem | undefined =
           queryCache.getQueryData<SongDetails>(libraryKeys.song(userId, id)) ??
           queryCache
             .getQueryData<{ pages: SongPage[] }>(libraryKeys.songPages(userId, library.filters))

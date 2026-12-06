@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, readlinkSync, unlinkSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineNuxtConfig } from "nuxt/config";
 import { addVitePlugin } from "nuxt/kit";
 import { vueVitePlugin } from "vite-plugin-dom-source";
+import type { Unstable_RawConfig } from "wrangler";
 import packageJson from "./package.json";
 import webManifest from "./public/manifest.json";
 import { appDescription, appName, officialSiteUrl } from "./shared/app-brand";
@@ -17,6 +18,7 @@ import { defaultQuotaBytes } from "./shared/library-limits";
 const require = createRequire(import.meta.url);
 const nitroRoot = dirname(require.resolve("nitropack/package.json"));
 const betterAuthRoot = dirname(fileURLToPath(import.meta.resolve("@nuxtjs/better-auth")));
+const devWranglerState = ".wrangler/state";
 
 function getGitHash() {
   try {
@@ -136,6 +138,9 @@ export default defineNuxtConfig({
   nitro: {
     imports: { autoImport: false },
     preset: "cloudflare_module",
+    cloudflareDev: {
+      persistDir: `${devWranglerState}/v3`,
+    },
     externals: {
       // The generated Better Auth module imports the local TypeScript adapter.
       inline: [(id) => id.replaceAll("\\", "/").endsWith("/better-auth/database.mjs")],
@@ -275,11 +280,27 @@ export default defineNuxtConfig({
     },
     listen(server) {
       const address = server.address();
-      if (address && typeof address !== "string" && address.port === devPort) {
-        return;
+      if (!address || typeof address === "string" || address.port !== devPort) {
+        console.error(`开发端口固定为 ${devPort}。`);
+        process.exit(1);
       }
-      console.error(`开发端口固定为 ${devPort}。`);
-      process.exit(1);
+      const wrangler = join(dirname(require.resolve("wrangler/package.json")), "bin/wrangler.js");
+      execFileSync(
+        process.execPath,
+        [
+          wrangler,
+          "d1",
+          "migrations",
+          "apply",
+          "DB",
+          "--config",
+          "wrangler.jsonc",
+          "--local",
+          "--persist-to",
+          devWranglerState,
+        ],
+        { stdio: ["ignore", "inherit", "inherit"] },
+      );
     },
     "nitro:config"(config) {
       if (!config.dev && config.preset === "cloudflare_module") {
@@ -287,6 +308,27 @@ export default defineNuxtConfig({
         config.prerender ??= {};
         config.prerender.routes = [...(config.prerender.routes ?? []), "/200.html"];
       }
+    },
+    "nitro:init"(nitro) {
+      if (nitro.options.dev || !nitro.options.cloudflare?.deployConfig) {
+        return;
+      }
+      nitro.hooks.hook("compiled", () => {
+        const output = nitro.options.output.serverDir;
+        const configPath = resolve(output, "wrangler.json");
+        const config: Unstable_RawConfig = JSON.parse(readFileSync(configPath, "utf8"));
+        for (const environment of [config, ...Object.values(config.env ?? {})]) {
+          for (const database of environment.d1_databases ?? []) {
+            if (typeof database.migrations_dir === "string") {
+              database.migrations_dir = relative(
+                output,
+                resolve(nitro.options.rootDir, database.migrations_dir),
+              ).replaceAll("\\", "/");
+            }
+          }
+        }
+        writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+      });
     },
     "better-auth:database:providers"(providers) {
       providers.d1 = {

@@ -5,6 +5,7 @@ const messages: Record<string, string> = {
   UPLOAD_SIZE: "上传大小超过限制。",
   INVALID_METADATA: "请检查必填字段、年份和文字长度。",
   LIBRARY_QUOTA_EXCEEDED: "存储空间不足。",
+  LIBRARY_COVER_CHANGED: "封面已在其他操作中修改，请刷新后重试。",
   MISSING_AUDIO: "请选择 MP3 文件。",
   UNSUPPORTED_AUDIO: "请选择有效的 MP3 文件。",
   UNSUPPORTED_COVER: "封面仅支持 JPEG、PNG 和 WebP。",

@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { useTimeoutFn } from "@vueuse/core";
 import { defineStore } from "pinia";
-import type { PlaylistSummary, SongDetails } from "~~/shared/types/library";
+import type { PlaylistSummary, SongListItem } from "~~/shared/types/library";
 import {
   buildAllSongCounts,
   readCachedSongCounts,
@@ -92,7 +92,7 @@ export const useLibraryStore = defineStore("library", () => {
 
   function syncAllSongCounts(
     userId: string,
-    songs: readonly SongDetails[],
+    songs: readonly SongListItem[],
     knownPlaylistIds?: readonly string[],
   ) {
     if (!import.meta.client || !userId) {

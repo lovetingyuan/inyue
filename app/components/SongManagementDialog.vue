@@ -3,6 +3,7 @@ import { showMusicDialog } from "~/utils/music-dialog";
 import { libraryError } from "~/utils/library-error";
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
+import { useMusicApi } from "~/composables/useMusicApi";
 import { useSongDetailsState } from "~/composables/useLibraryQueries";
 import { useLibraryDelete } from "~/composables/useLibraryMutations";
 import SongPlaylistPicker from "~/components/SongPlaylistPicker.vue";
@@ -19,6 +20,7 @@ import {
 import type {
   Song,
   SongDetails as SongDetailsData,
+  SongListItem,
   SongDetailsPreview,
 } from "~~/shared/types/library";
 
@@ -28,6 +30,7 @@ defineProps<{ coverUrls: Record<string, string> }>();
 
 const app = useAppStore();
 const library = useLibraryStore();
+const { request } = useMusicApi();
 const { data: details } = useSongDetailsState();
 const dialog = useTemplateRef("dialog");
 const songEditor = useTemplateRef("songEditor");
@@ -35,7 +38,7 @@ const playlistPicker = useTemplateRef("playlistPicker");
 const editing = shallowRef<Song>();
 const detailSong = shallowRef<SongDetailsPreview>();
 const detailCoverUrl = ref<string>();
-const selectedSong = shallowRef<SongDetailsData>();
+const selectedSong = shallowRef<SongListItem>();
 const targetSong = computed(() => details.value ?? selectedSong.value);
 const panel = ref<"song" | "details" | "delete">();
 const libraryDelete = useLibraryDelete();
@@ -63,14 +66,26 @@ async function open(song: SongDetailsPreview, coverUrl?: string) {
   showMusicDialog(dialog.value);
 }
 
-async function openEdit(song: SongDetailsData) {
+async function openEdit(song: SongListItem) {
   if (app.offline) {
     return;
   }
   detailSong.value = undefined;
   detailCoverUrl.value = undefined;
   selectedSong.value = song;
-  editing.value = song;
+  let fullSong: SongDetailsData | undefined;
+  try {
+    ({ _data: fullSong } = await request<SongDetailsData>(`/api/songs/${song.id}`));
+  } catch (cause) {
+    if (selectedSong.value === song) {
+      app.showToast(libraryError(cause), { tone: "error" });
+    }
+    return;
+  }
+  if (selectedSong.value !== song || !fullSong || app.offline) {
+    return;
+  }
+  editing.value = fullSong;
   library.songId = song.id;
   dialogError.value = "";
   panel.value = "song";
@@ -78,7 +93,7 @@ async function openEdit(song: SongDetailsData) {
   showMusicDialog(dialog.value);
 }
 
-async function openPlaylists(song: SongDetailsData) {
+async function openPlaylists(song: SongListItem) {
   if (app.offline) {
     return;
   }
@@ -93,7 +108,7 @@ async function openPlaylists(song: SongDetailsData) {
   await playlistPicker.value?.open();
 }
 
-async function openDelete(song: SongDetailsData) {
+async function openDelete(song: SongListItem) {
   if (app.offline) {
     return;
   }
@@ -123,6 +138,7 @@ async function removeSong() {
 }
 
 onBeforeUnmount(() => {
+  selectedSong.value = undefined;
   library.songId = undefined;
 });
 

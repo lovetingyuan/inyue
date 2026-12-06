@@ -22,7 +22,7 @@ import { useAsyncState } from "@vueuse/core";
 import { useRouter } from "#app";
 import { Check, CircleAlert, Music, Play, Search } from "@lucide/vue";
 import { storeToRefs } from "pinia";
-import type { Song } from "~~/shared/types/library";
+import type { SongSummary } from "~~/shared/types/library";
 import { useSongDownload } from "~/composables/useSongDownload";
 import { useSongShare } from "~/composables/useSongShare";
 import SongActionMenu from "~/components/SongActionMenu.vue";
@@ -117,6 +117,7 @@ async function reloadLibrary() {
   const [songsResult] = await Promise.all([songQuery.refetch(), retryPlaylists()]);
   if (!songsResult.error) {
     player.invalidateQueue();
+    await player.reconcileLibrary();
   }
   await Promise.all([
     songCovers.error.value && songCovers.refetch(),
@@ -160,7 +161,7 @@ onScopeDispose(() => {
   library.searching = false;
 });
 
-function play(song: Song) {
+function play(song: SongSummary) {
   return playFromLibrary(song, song.coverId ? (coverUrls.value[song.coverId] ?? null) : null);
 }
 

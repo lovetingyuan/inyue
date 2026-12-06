@@ -1,4 +1,4 @@
-import type { SongDetails } from "~~/shared/types/library";
+import type { SongListItem } from "~~/shared/types/library";
 import type { SongLayout } from "~/types/song-layout";
 
 const storagePrefix = "music-song-counts:";
@@ -80,7 +80,7 @@ export function removeCachedSongCounts(userId: string) {
 }
 
 export function buildAllSongCounts(
-  songs: readonly SongDetails[],
+  songs: readonly SongListItem[],
   knownPlaylistIds?: readonly string[],
 ): Record<string, number> {
   const counts: Record<string, number> = {

@@ -1,9 +1,9 @@
 import { useRuntimeConfig } from "nitropack/runtime";
 import { defineEventHandler, getRequestHeader, setResponseHeader } from "h3";
 import { requireAccountSession } from "~~/server/utils/account-session";
-import { and, eq, sum } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { account as authAccounts } from "../database/auth-schema";
-import { files } from "../database/library-schema";
+import { quotaUsage } from "../database/library-schema";
 import { userProfiles } from "../database/profile-schema";
 import { accountProfile } from "../utils/account-profile";
 import { libraryDatabase, libraryQuota } from "../utils/library";
@@ -28,10 +28,7 @@ export default defineEventHandler(async (event) => {
   }
   const db = libraryDatabase(event);
   const [[usage], [profile], [googleAccount]] = await db.batch([
-    db
-      .select({ bytes: sum(files.bytes) })
-      .from(files)
-      .where(eq(files.ownerId, user.id)),
+    db.select({ bytes: quotaUsage.bytes }).from(quotaUsage).where(eq(quotaUsage.ownerId, user.id)),
     db.select().from(userProfiles).where(eq(userProfiles.userId, user.id)),
     db
       .select({ id: authAccounts.id })

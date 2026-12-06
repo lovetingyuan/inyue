@@ -11,6 +11,7 @@ export async function withLibraryFiles<T>(
   ownerId: string,
   uploads: (LibraryUpload | null)[],
   save: (ids: (string | null)[]) => Promise<T>,
+  replacesCoverId?: string | null,
 ) {
   const db = libraryDatabase(event);
   const rows = uploads.flatMap((upload) =>
@@ -42,6 +43,7 @@ export async function withLibraryFiles<T>(
           state: "pending",
           createdAt: Date.now(),
           quotaBytes,
+          replacesId: replacesCoverId,
         })),
       )
       .run();
@@ -66,6 +68,14 @@ export async function withLibraryFiles<T>(
       /LIBRARY_QUOTA_EXCEEDED/.test(`${cause.message} ${cause.cause}`)
     ) {
       throw createError({ statusCode: 409, statusMessage: "LIBRARY_QUOTA_EXCEEDED" });
+    }
+    if (
+      cause instanceof Error &&
+      /LIBRARY_COVER_CHANGED|UNIQUE constraint failed: library_file\.replaces_id/.test(
+        `${cause.message} ${cause.cause}`,
+      )
+    ) {
+      throw createError({ statusCode: 409, statusMessage: "LIBRARY_COVER_CHANGED" });
     }
     throw cause;
   }

@@ -106,7 +106,7 @@ async function resetDirectory() {
     const { resetNativeOfflineDirectory } = await import("~/utils/offline-media");
     info.value = await resetNativeOfflineDirectory(props.accountId, session.offlineScope);
     await invalidateCovers();
-    statusText.value = "已恢复默认目录";
+    statusText.value = "新缓存将保存到应用私有目录";
   } catch {
     statusError.value = true;
     statusText.value = "恢复默认目录失败";
@@ -130,9 +130,10 @@ async function clearCache() {
     info.value = await readNativeOfflineStorageInfo(props.accountId, session.offlineScope);
     await invalidateCovers();
     statusText.value = "已清空本地缓存";
-  } catch {
+  } catch (error) {
     statusError.value = true;
-    statusText.value = "清空缓存失败";
+    statusText.value = error instanceof Error && error.message ? error.message : "清空缓存失败";
+    await refresh();
   } finally {
     busy.value = false;
   }
@@ -163,7 +164,7 @@ watch(
       class="flex items-center gap-2 rounded-box border border-base-300 bg-base-200/40 px-3 py-2"
     >
       <AlertTriangle
-        v-if="info && !info.directoryAvailable"
+        v-if="info && (!info.directoryAvailable || info.hasUnavailableDirectories)"
         class="size-4 shrink-0 text-warning"
         aria-hidden="true"
       />
@@ -215,7 +216,7 @@ watch(
             默认
           </button>
           <button
-            v-if="info && info.totalBytes > 0"
+            v-if="info && (info.totalBytes > 0 || info.hasUnavailableDirectories)"
             type="button"
             class="btn btn-ghost btn-xs text-error"
             :disabled="busy || session.signingOut"

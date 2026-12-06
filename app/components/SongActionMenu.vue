@@ -2,13 +2,13 @@
 import { computed, onScopeDispose, ref, useId, useTemplateRef } from "vue";
 import { Download, Ellipsis, Info, ListPlus, Pencil, Share2, Trash2 } from "@lucide/vue";
 import type { SongLayout } from "~/types/song-layout";
-import type { SongDetails } from "~~/shared/types/library";
+import type { SongListItem } from "~~/shared/types/library";
 
 defineOptions({ name: "SongActionMenu" });
 
 const props = withDefaults(
   defineProps<{
-    song: SongDetails;
+    song: SongListItem;
     offline: boolean;
     cached: boolean;
     downloading: boolean;
@@ -19,12 +19,12 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  details: [SongDetails];
-  edit: [SongDetails];
-  playlists: [SongDetails];
-  share: [SongDetails];
-  download: [SongDetails];
-  delete: [SongDetails];
+  details: [SongListItem];
+  edit: [SongListItem];
+  playlists: [SongListItem];
+  share: [SongListItem];
+  download: [SongListItem];
+  delete: [SongListItem];
 }>();
 
 const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");

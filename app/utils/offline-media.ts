@@ -412,9 +412,17 @@ export function cacheOfflineMedia(
       if (!owner || signal?.aborted) {
         return;
       }
-      await nativeMedia
-        .download({ owner, legacyScope: scope, kind, id, origin, url })
-        .finally(() => audioChanges.emit(scope));
+      const requestId = crypto.randomUUID();
+      const cancel = () => void nativeMedia.cancelDownload({ requestId }).catch(() => undefined);
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        await nativeMedia.download({ owner, legacyScope: scope, kind, id, origin, url, requestId });
+        if (kind === "audio" && !signal?.aborted) {
+          audioChanges.emit(scope);
+        }
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
     })().catch(() => undefined);
   }
   return locked(scope, async () => {
@@ -444,6 +452,7 @@ export function cacheOfflineMedia(
       const response = await fetch(source, {
         cache: "no-store",
         credentials: "same-origin",
+        priority: "low",
         redirect: "error",
         signal,
       });

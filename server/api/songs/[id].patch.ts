@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, offlineOwnerHeader, user.id);
   const db = libraryDatabase(event);
   const id = getRouterParam(event, "id") ?? "";
-  await ownedSong(db, user.id, id);
+  const existing = await ownedSong(db, user.id, id);
   const form = await uploadForm(event);
   if (form.has("audio")) {
     throw createError({ statusCode: 400, statusMessage: "AUDIO_REPLACEMENT_UNSUPPORTED" });
@@ -22,22 +22,28 @@ export default defineEventHandler(async (event) => {
   const remove = formText(form, "removeCover", 4) === "true";
   const lyrics = lyricsUpload(form.get("lyrics"));
   const removeLyrics = formText(form, "removeLyrics", 4) === "true";
-  const song = await withLibraryFiles(event, user.id, [cover], async ([coverId]) => {
-    const result = await db
-      .update(songs)
-      .set({
-        ...metadata,
-        ...(cover || remove ? { coverId } : {}),
-        ...(lyrics !== null ? { lyrics } : removeLyrics ? { lyrics: null } : {}),
-      })
-      .where(songOwner(user.id, id))
-      .returning(songFields)
-      .get();
-    if (!result) {
-      throw createError({ statusCode: 404, statusMessage: "SONG_NOT_FOUND" });
-    }
-    return result;
-  });
+  const song = await withLibraryFiles(
+    event,
+    user.id,
+    [cover],
+    async ([coverId]) => {
+      const result = await db
+        .update(songs)
+        .set({
+          ...metadata,
+          ...(cover || remove ? { coverId } : {}),
+          ...(lyrics !== null ? { lyrics } : removeLyrics ? { lyrics: null } : {}),
+        })
+        .where(songOwner(user.id, id))
+        .returning(songFields)
+        .get();
+      if (!result) {
+        throw createError({ statusCode: 404, statusMessage: "SONG_NOT_FOUND" });
+      }
+      return result;
+    },
+    existing.coverId,
+  );
   await cleanupUserFiles(event, user.id);
   return song;
 });

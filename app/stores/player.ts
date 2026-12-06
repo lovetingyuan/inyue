@@ -28,12 +28,15 @@ import type {
   PlaybackSnapshot,
   Song,
   SongDetails,
+  SongSummary,
   Track,
 } from "~~/shared/types/library";
 
+type TrackSeed = Omit<Track, "url" | "lyrics"> & Partial<Pick<Track, "lyrics">>;
+
 interface PlayOptions {
   queueKey?: string;
-  seedSongs?: Song[];
+  seedSongs?: SongSummary[];
   needsFullQueue?: boolean;
 }
 
@@ -98,9 +101,9 @@ export const usePlayerStore = defineStore("player", () => {
   let selection: AbortController | undefined;
   let queueSync: AbortController | undefined;
   let mediaWrites: AbortController | undefined;
+  let activeAudioCache: AbortController | undefined;
   let audioUrl: string | undefined;
   let nativeResumeAfterError = false;
-  const cachingTracks = new Set<string>();
   let webSleepTimerTimeout: ReturnType<typeof setTimeout> | undefined;
   let webVolumeRestoreTimeout: ReturnType<typeof setTimeout> | undefined;
   let webSleepTimerFading = false;
@@ -381,8 +384,6 @@ export const usePlayerStore = defineStore("player", () => {
           }
         })
         .catch(() => undefined);
-    } else {
-      void cachePlayingTrack(track).catch(() => undefined);
     }
   }
 
@@ -638,7 +639,7 @@ export const usePlayerStore = defineStore("player", () => {
       : null;
   }
 
-  function toBaseTrack(song: Omit<Track, "url" | "coverUrl">, coverUrl: string | null = null) {
+  function toBaseTrack(song: Omit<TrackSeed, "coverUrl">, coverUrl: string | null = null) {
     return {
       id: song.id,
       title: song.title,
@@ -654,14 +655,15 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   async function lookupSongs(list: string[], signal?: AbortSignal) {
-    const found: Song[] = [];
+    const found: SongSummary[] = [];
     for (let index = 0; index < list.length; index += 80) {
       if (signal?.aborted || app.offline) {
         break;
       }
-      const { _data } = await request<{ items: Song[] }>("/api/songs/lookup", {
+      const { _data } = await request<{ items: SongSummary[] }>("/api/songs/lookup", {
         method: "POST",
         body: { ids: list.slice(index, index + 80) },
+        query: { summary: true },
         signal,
         timeout: 5000,
       });
@@ -687,44 +689,73 @@ export const usePlayerStore = defineStore("player", () => {
     return _data;
   }
 
-  async function cachePlayingTrack(track: Track) {
+  async function cachePlayingTrack(track: Track, signal: AbortSignal) {
     const scope = session.offlineScope;
-    const signal = mediaWrites?.signal;
-    if (!scope || !signal || app.offline || audioUrl || !track.url || isNativeLocalUri(track.url)) {
+    if (
+      !scope ||
+      signal.aborted ||
+      app.offline ||
+      audioUrl ||
+      !track.url ||
+      isNativeLocalUri(track.url)
+    ) {
       return;
     }
-    const key = `${scope}/${track.id}`;
-    if (cachingTracks.has(key)) {
+    const { cacheOfflineMedia } = await import("~/utils/offline-media");
+    await cacheOfflineMedia(scope, "audio", track.id, track.url, signal, apiOrigin());
+  }
+
+  watch([id, () => app.offline], ([trackId, offline], _, onCleanup) => {
+    if (!trackId) {
       return;
     }
-    cachingTracks.add(key);
-    try {
-      const [{ cacheOfflineMedia }, { readOfflineSong, saveOfflineSongs }] = await Promise.all([
-        import("~/utils/offline-media"),
-        import("~/utils/offline-library"),
-      ]);
-      if (signal.aborted || app.offline) {
-        return;
-      }
-      const origin = apiOrigin();
-      const audioCache = cacheOfflineMedia(scope, "audio", track.id, track.url, signal, origin);
-      if (!signal.aborted && !(await readOfflineSong(scope, track.id))) {
-        const { _data } = await request<SongDetails>(`/api/songs/${track.id}`, { signal });
-        if (_data && !signal.aborted) {
-          await saveOfflineSongs(scope, [_data]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    onCleanup(() => controller.abort());
+    void (async () => {
+      const scope = session.offlineScope;
+      const cached = scope
+        ? await (await import("~/utils/offline-library")).readOfflineSong(scope, trackId)
+        : undefined;
+      function apply(song: { lyrics?: string | null } | undefined) {
+        if (!signal.aborted && id.value === trackId && song?.lyrics !== undefined) {
+          const lyrics = song.lyrics;
+          tracks.value = tracks.value.map((track) =>
+            track.id === trackId ? { ...track, lyrics } : track,
+          );
         }
       }
-      if (track.coverId && track.coverUrl && !isNativeLocalUri(track.coverUrl)) {
-        void cacheOfflineMedia(scope, "cover", track.coverId, track.coverUrl, signal, origin);
+      apply(cached);
+      if (!offline && !signal.aborted) {
+        apply(await fetchSongMetadata(trackId, signal));
       }
-      await audioCache;
-      if (native && !signal.aborted && track.id !== id.value) {
-        promoteNativeCache(track.id);
+    })().catch(() => undefined);
+  });
+
+  watch(
+    [id, playing, loading, () => app.offline],
+    ([trackId, active, buffering, offline], _, onCleanup) => {
+      if (!trackId || !active || buffering || offline) {
+        return;
       }
-    } finally {
-      cachingTracks.delete(key);
-    }
-  }
+      const controller = new AbortController();
+      activeAudioCache = controller;
+      // Let playback buffer first and give users time to skip before downloading a full copy.
+      const timer = setTimeout(() => {
+        const track = tracks.value.find((item) => item.id === trackId);
+        if (track) {
+          void cachePlayingTrack(track, controller.signal).catch(() => undefined);
+        }
+      }, 8000);
+      onCleanup(() => {
+        clearTimeout(timer);
+        controller.abort();
+        if (activeAudioCache === controller) {
+          activeAudioCache = undefined;
+        }
+      });
+    },
+  );
 
   function nativeItem({ id, url, title, artist, album, coverUrl }: Track) {
     return {
@@ -912,10 +943,6 @@ export const usePlayerStore = defineStore("player", () => {
         };
     audio.onplaying = () => {
       loading.value = false;
-      const track = tracks.value.find((item) => item.id === id.value);
-      if (track) {
-        void cachePlayingTrack(track).catch(() => undefined);
-      }
     };
     audio.onended = () => {
       if (!pendingTrack.value) {
@@ -1264,7 +1291,7 @@ export const usePlayerStore = defineStore("player", () => {
 
   async function buildLocalTracks(
     list: string[],
-    seedSongs: readonly Omit<Track, "url" | "coverUrl">[],
+    seedSongs: readonly Omit<TrackSeed, "coverUrl">[],
     signal?: AbortSignal,
   ) {
     const scope = session.offlineScope;
@@ -1287,6 +1314,7 @@ export const usePlayerStore = defineStore("player", () => {
     if (pending) {
       byId.set(pending.id, {
         ...pending,
+        lyrics: pending.lyrics ?? byId.get(pending.id)?.lyrics ?? null,
         coverUrl: isUsableCoverUrl(pending.coverUrl) ? pending.coverUrl : null,
       });
     }
@@ -1310,10 +1338,8 @@ export const usePlayerStore = defineStore("player", () => {
         byId.set(
           song.id,
           toBaseTrack(
-            { ...song, audioId: existing?.audioId ?? song.audioId },
-            existing?.coverId === song.coverId && isUsableCoverUrl(existing.coverUrl)
-              ? existing.coverUrl
-              : null,
+            existing ?? song,
+            existing && isUsableCoverUrl(existing.coverUrl) ? existing.coverUrl : null,
           ),
         );
       }
@@ -1496,7 +1522,7 @@ export const usePlayerStore = defineStore("player", () => {
     snapshot?: PlaybackSnapshot,
     signal?: AbortSignal,
     sourceKey: string | undefined = queueSource.value,
-    seedSongs: readonly Omit<Track, "url" | "coverUrl">[] = [],
+    seedSongs: readonly Omit<TrackSeed, "coverUrl">[] = [],
   ) {
     const userId = owner;
     const generation = ownerRevision;
@@ -1592,9 +1618,42 @@ export const usePlayerStore = defineStore("player", () => {
     }
   }
 
+  async function findDeletedSongs(persistedIds: readonly string[] = []) {
+    if (!owner || owner !== requestedOwner || app.offline) {
+      return new Set<string>();
+    }
+    const revision = ownerRevision;
+    const scope = session.offlineScope;
+    const storage = scope ? await import("~/utils/offline-library") : undefined;
+    const cached = scope && storage ? await storage.readOfflineSongIds(scope).catch(() => []) : [];
+    const candidates = new Set([...cached, ...ids.value, ...persistedIds]);
+    if (!candidates.size || revision !== ownerRevision) {
+      return new Set<string>();
+    }
+    const response = await request<{ ids: string[] }>("/api/songs", {
+      query: { ids: true },
+      timeout: 5000,
+    }).catch(() => undefined);
+    if (!response?._data || !Array.isArray(response._data.ids) || revision !== ownerRevision) {
+      return new Set<string>();
+    }
+    const live = new Set(response._data.ids);
+    const deleted = new Set([...candidates].filter((id) => !live.has(id)));
+    if (deleted.has(id.value)) {
+      activeAudioCache?.abort();
+    }
+    if (deleted.size && scope && storage && scope === session.offlineScope) {
+      const { removeOfflineAudio } = await import("~/utils/offline-media");
+      await storage.removeOfflineSongs(scope, [...deleted]).catch(() => undefined);
+      void Promise.allSettled([...deleted].map((id) => removeOfflineAudio(scope, id)));
+    }
+    return revision === ownerRevision ? deleted : new Set<string>();
+  }
+
   async function restore() {
     const raw = localStorage.getItem(storageKey(owner));
     if (!raw) {
+      await findDeletedSongs();
       return;
     }
     let snapshot: PlaybackSnapshot;
@@ -1618,7 +1677,17 @@ export const usePlayerStore = defineStore("player", () => {
       return;
     }
     volume.value = Math.max(0, Math.min(1, snapshot.volume));
-    await setQueue(snapshot.ids, snapshot.id, false, snapshot, undefined, snapshot.queueKey);
+    const generation = ownerRevision;
+    const deleted = await findDeletedSongs(snapshot.ids);
+    if (generation !== ownerRevision) {
+      return;
+    }
+    const remaining = snapshot.ids.filter((id) => !deleted.has(id));
+    if (!remaining.length) {
+      await clearQueue();
+      return;
+    }
+    await setQueue(remaining, snapshot.id, false, snapshot, undefined, snapshot.queueKey);
   }
 
   async function toggle() {
@@ -1766,7 +1835,10 @@ export const usePlayerStore = defineStore("player", () => {
       await restore();
       return;
     }
-    await setQueue(ids.value, id.value, true, playbackSnapshot(), undefined, queueSource.value);
+    await removeTracks(await findDeletedSongs());
+    if (ids.value.length) {
+      await setQueue(ids.value, id.value, true, playbackSnapshot(), undefined, queueSource.value);
+    }
   }
 
   async function clearQueue() {
@@ -1801,37 +1873,53 @@ export const usePlayerStore = defineStore("player", () => {
     loading.value = false;
   }
 
-  async function remove(trackId: string) {
-    if (!ids.value.includes(trackId)) {
+  async function removeTracks(removed: ReadonlySet<string>) {
+    const remaining = ids.value.filter((id) => !removed.has(id));
+    if (remaining.length === ids.value.length) {
       return;
     }
     abortQueueSync();
-    const remaining = ids.value.filter((item) => item !== trackId);
     if (!remaining.length) {
       await clearQueue();
       return;
     }
-    const selected = trackId === id.value;
-    if (selected) {
-      await player?.pause();
-      audio?.pause();
+    if (!removed.has(id.value)) {
+      if (player && nativeQueueSynced) {
+        await player.removeItems({
+          items: ids.value.filter((id) => removed.has(id)).map((id) => ({ id })),
+        });
+        await player.setRepeatMode({ mode: nativeRepeatMode(mode.value, remaining.length) });
+      }
+      tracks.value = tracks.value.filter(({ id }) => !removed.has(id));
+      ids.value = remaining;
+      order.value = order.value.filter((id) => !removed.has(id));
+      if (mode.value === "loop" && remaining.length < 2) {
+        mode.value = "sequential";
+      }
+      queueSource.value = "";
+      return;
     }
+    await player?.pause();
+    audio?.pause();
     await setQueue(
       remaining,
-      selected ? (remaining[0] ?? "") : id.value,
-      !selected && playing.value,
+      remaining[0] ?? "",
+      false,
       {
         ids: remaining,
-        order: order.value.filter((item) => item !== trackId),
+        order: order.value.filter((id) => !removed.has(id)),
         id: id.value,
-        position: selected ? 0 : position.value,
+        position: 0,
         volume: volume.value,
         mode: mode.value,
-        queueKey: queueSource.value,
       },
       undefined,
-      queueSource.value,
+      "",
     );
+  }
+
+  function reconcileLibrary() {
+    return run(async () => removeTracks(await findDeletedSongs()));
   }
 
   async function release(cancelTimer = true) {
@@ -1936,7 +2024,11 @@ export const usePlayerStore = defineStore("player", () => {
   watch(
     () => app.offline,
     (offline) => {
-      if (!offline || !id.value) {
+      if (!offline) {
+        void reconcileLibrary();
+        return;
+      }
+      if (!id.value) {
         return;
       }
       abortQueueSync();
@@ -2022,7 +2114,7 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   async function play(
-    track: Omit<Track, "url">,
+    track: TrackSeed,
     loadIds: (signal: AbortSignal) => Promise<string[]>,
     options?: PlayOptions,
   ) {
@@ -2044,7 +2136,7 @@ export const usePlayerStore = defineStore("player", () => {
       }
       pendingCoverUrl = null;
     }
-    pendingTrack.value = { ...track, coverUrl: pendingCoverUrl };
+    pendingTrack.value = { ...track, lyrics: track.lyrics ?? null, coverUrl: pendingCoverUrl };
     error.value = "";
     webPlayback = undefined;
     audio?.pause();
@@ -2153,7 +2245,8 @@ export const usePlayerStore = defineStore("player", () => {
     },
     setMode: (value: PlaybackMode) => run(() => setMode(value)),
     refresh: () => run(refresh),
-    remove: (trackId: string) => run(() => remove(trackId)),
+    remove: (trackId: string) => run(() => removeTracks(new Set([trackId]))),
+    reconcileLibrary,
     invalidateQueue() {
       abortQueueSync();
       queueSource.value = "";

@@ -16,6 +16,7 @@ export interface NativeOfflineStorageInfo {
   mode: "private" | "directory";
   directoryLabel?: string;
   directoryAvailable: boolean;
+  hasUnavailableDirectories?: boolean;
   audioCount: number;
   totalBytes: number;
 }
@@ -49,7 +50,8 @@ export interface NativeOfflineMediaPlugin {
   read(options: MediaKey): Promise<{ uri?: string }>;
   readMany(options: MediaBatchKey): Promise<{ uris: Record<string, string> }>;
   listAudio(options: OwnerScope): Promise<{ sources: Record<string, string> }>;
-  download(options: MediaKey & { url: string; origin: string }): Promise<void>;
+  download(options: MediaKey & { url: string; origin: string; requestId: string }): Promise<void>;
+  cancelDownload(options: { requestId: string }): Promise<void>;
   exportAudio(options: ExportNativeAudioOptions): Promise<ExportNativeAudioResult>;
   prepareShareAudio(options: ExportNativeAudioOptions): Promise<PrepareNativeShareAudioResult>;
   openDownloads(): Promise<void>;

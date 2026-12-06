@@ -32,6 +32,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -40,12 +41,16 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -56,6 +61,7 @@ import java.util.regex.Pattern;
 public class OfflineMediaPlugin extends Plugin {
     private static final String PREFS_NAME = "inyue_offline_media";
     private static final String KEY_TREE_URI = "tree_uri";
+    private static final String KEY_KNOWN_TREES = "known_trees";
     private static final String NOMEDIA = ".nomedia";
     private static final long PRIVATE_QUOTA = 256L * 1024 * 1024;
     private static final long SHARE_TTL_MS = 30L * 60L * 1000L;
@@ -76,10 +82,27 @@ public class OfflineMediaPlugin extends Plugin {
     private final Object legacyMigrationLock = new Object();
     private final Map<String, PendingExport> pendingExports = new ConcurrentHashMap<>();
     private File privateMediaDir;
-    private String cachedTreeUri;
-    private String cachedOwnerKey;
-    private String cachedScopeDocId;
-    private Map<String, SafEntry> cachedSafEntries;
+    private final Map<String, SafScope> cachedSafScopes = new HashMap<>();
+    private final Map<String, CacheDownload> cacheDownloads = new ConcurrentHashMap<>();
+
+    private static final class CacheDownload {
+        volatile boolean cancelled;
+        volatile HttpURLConnection connection;
+
+        void cancel() {
+            cancelled = true;
+            HttpURLConnection request = connection;
+            if (request != null) {
+                new Thread(request::disconnect, "inyue-cache-cancel").start();
+            }
+        }
+
+        void check() throws InterruptedIOException {
+            if (cancelled) {
+                throw new InterruptedIOException("Media cache cancelled");
+            }
+        }
+    }
 
     private static final class PendingExport {
         final File file;
@@ -162,6 +185,7 @@ public class OfflineMediaPlugin extends Plugin {
             }
         }
         pendingExports.clear();
+        cacheDownloads.values().forEach(CacheDownload::cancel);
         writes.shutdown();
     }
 
@@ -177,13 +201,9 @@ public class OfflineMediaPlugin extends Plugin {
         }
         migrateLegacyCache(ownerKey, legacyScope);
         JSObject result = new JSObject();
-        Uri treeUri = savedTreeUri();
-        SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-        if (saf != null) {
-            SafEntry entry = cachedSaf(saf.entries, kind, id);
-            if (entry != null) {
-                result.put("uri", entry.uri.toString());
-            }
+        SafEntry entry = findCachedSaf(readableSafScopes(ownerKey), kind, id);
+        if (entry != null) {
+            result.put("uri", entry.uri.toString());
             call.resolve(result);
             return;
         }
@@ -207,25 +227,17 @@ public class OfflineMediaPlugin extends Plugin {
         }
         migrateLegacyCache(ownerKey, legacyScope);
         JSObject uris = new JSObject();
-        Uri treeUri = savedTreeUri();
-        SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-        if (saf != null) {
-            for (int index = 0; index < ids.length(); index++) {
-                String id = ids.optString(index, "");
-                if (!validId(id)) continue;
-                SafEntry entry = cachedSaf(saf.entries, kind, id);
-                if (entry != null) {
-                    uris.put(id, entry.uri.toString());
-                }
-            }
-            call.resolve(new JSObject().put("uris", uris));
-            return;
-        }
+        List<SafScope> scopes = readableSafScopes(ownerKey);
         File directory = privateScopeDir(ownerKey);
         long now = System.currentTimeMillis();
         for (int index = 0; index < ids.length(); index++) {
             String id = ids.optString(index, "");
             if (!validId(id)) continue;
+            SafEntry entry = findCachedSaf(scopes, kind, id);
+            if (entry != null) {
+                uris.put(id, entry.uri.toString());
+                continue;
+            }
             File file = cachedFile(directory, kind, id);
             if (file != null) {
                 file.setLastModified(now);
@@ -245,26 +257,22 @@ public class OfflineMediaPlugin extends Plugin {
         }
         migrateLegacyCache(ownerKey, legacyScope);
         JSObject sources = new JSObject();
-        Uri treeUri = savedTreeUri();
-        SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-        if (saf != null) {
+        for (SafScope saf : readableSafScopes(ownerKey)) {
             for (Map.Entry<String, SafEntry> item : saf.entries.entrySet()) {
                 String name = item.getKey();
                 if (!name.startsWith("audio-") || !name.endsWith(".mp3")) continue;
                 String id = name.substring(6, name.length() - 4);
                 SafEntry entry = item.getValue();
-                if (validId(id) && usableSize(entry.size, "audio")) {
+                if (validId(id) && usableSize(entry.size, "audio") && !sources.has(id)) {
                     sources.put(id, entry.uri.toString());
                 }
             }
-            call.resolve(new JSObject().put("sources", sources));
-            return;
         }
         for (File file : files(privateScopeDir(ownerKey))) {
             String name = file.getName();
             if (!name.startsWith("audio-") || !name.endsWith(".mp3")) continue;
             String id = name.substring(6, name.length() - 4);
-            if (validId(id) && usableSize(file.length(), "audio")) {
+            if (validId(id) && usableSize(file.length(), "audio") && !sources.has(id)) {
                 sources.put(id, Uri.fromFile(file).toString());
             }
         }
@@ -281,15 +289,38 @@ public class OfflineMediaPlugin extends Plugin {
             call.reject("Invalid media key");
             return;
         }
+        String requestId = call.getString("requestId");
+        if (!validId(requestId)) {
+            call.reject("Invalid cache request");
+            return;
+        }
+        CacheDownload download = new CacheDownload();
+        if (cacheDownloads.putIfAbsent(requestId, download) != null) {
+            call.reject("Cache request already exists");
+            return;
+        }
         writes.execute(() -> {
             try {
+                download.check();
                 migrateLegacyCache(ownerKey, legacyScope);
-                save(ownerKey, kind, id, call);
+                save(ownerKey, kind, id, call, download);
                 call.resolve();
             } catch (IOException | IllegalArgumentException | SecurityException error) {
                 call.reject("Unable to cache media");
+            } finally {
+                cacheDownloads.remove(requestId, download);
             }
         });
+    }
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        String requestId = call.getString("requestId");
+        CacheDownload download = validId(requestId) ? cacheDownloads.get(requestId) : null;
+        if (download != null) {
+            download.cancel();
+        }
+        call.resolve();
     }
 
     @PluginMethod
@@ -310,13 +341,8 @@ public class OfflineMediaPlugin extends Plugin {
                 File privateFile = null;
                 if (ownerKey != null) {
                     migrateLegacyCache(ownerKey, legacyScope);
-                    Uri treeUri = savedTreeUri();
-                    SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-                    if (saf != null) {
-                        safEntry = cachedSaf(saf.entries, "audio", id);
-                    } else {
-                        privateFile = cachedFile(privateScopeDir(ownerKey), "audio", id);
-                    }
+                    safEntry = findCachedSaf(readableSafScopes(ownerKey), "audio", id);
+                    privateFile = cachedFile(privateScopeDir(ownerKey), "audio", id);
                 }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -417,13 +443,8 @@ public class OfflineMediaPlugin extends Plugin {
                 File privateFile = null;
                 if (ownerKey != null) {
                     migrateLegacyCache(ownerKey, legacyScope);
-                    Uri treeUri = savedTreeUri();
-                    SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-                    if (saf != null) {
-                        safEntry = cachedSaf(saf.entries, "audio", id);
-                    } else {
-                        privateFile = cachedFile(privateScopeDir(ownerKey), "audio", id);
-                    }
+                    safEntry = findCachedSaf(readableSafScopes(ownerKey), "audio", id);
+                    privateFile = cachedFile(privateScopeDir(ownerKey), "audio", id);
                 }
                 File staged = stageShareFile(safeFileName, safEntry, privateFile, url, origin);
                 JSObject result = new JSObject();
@@ -480,17 +501,29 @@ public class OfflineMediaPlugin extends Plugin {
         writes.execute(() -> {
             migrateLegacyCache(ownerKey, legacyScope);
             String fileName = "audio-" + id + ".mp3";
-            Uri treeUri = savedTreeUri();
-            SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-            if (saf != null) {
+            boolean failed = false;
+            for (Uri uri : knownTreeUris()) {
+                SafScope saf = openSafScope(uri, ownerKey, false);
+                if (saf == null) {
+                    failed = true;
+                    continue;
+                }
                 SafEntry entry = saf.entries.get(fileName);
                 if (entry != null) {
-                    deleteSafDocument(entry.uri);
-                    removeSafCacheEntry(treeUri, ownerKey, fileName);
+                    if (deleteSafDocument(entry.uri)) {
+                        removeSafCacheEntry(uri, ownerKey, fileName);
+                    } else {
+                        failed = true;
+                    }
                 }
             }
-            new File(privateScopeDir(ownerKey), fileName).delete();
-            call.resolve();
+            File file = new File(privateScopeDir(ownerKey), fileName);
+            failed |= file.exists() && !file.delete();
+            if (failed) {
+                call.reject("部分缓存文件无法删除");
+            } else {
+                call.resolve();
+            }
         });
     }
 
@@ -516,16 +549,27 @@ public class OfflineMediaPlugin extends Plugin {
             cleanTempDir();
             if (removeScope) {
                 deleteDirectory(shareDir());
-                Uri treeUri = savedTreeUri();
-                SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-                if (saf != null) {
-                    for (SafEntry entry : saf.entries.values()) {
-                        deleteSafDocument(entry.uri);
+                boolean failed = false;
+                for (Uri uri : knownTreeUris()) {
+                    SafScope saf = openSafScope(uri, ownerKey, false);
+                    if (saf == null) {
+                        failed = true;
+                        continue;
                     }
-                    invalidateSafCache();
+                    for (Map.Entry<String, SafEntry> entry : saf.entries.entrySet()) {
+                        if (kindOfFileName(entry.getKey()) != null) {
+                            failed |= !deleteSafDocument(entry.getValue().uri);
+                        }
+                    }
                 }
-                deleteDirectory(privateScopeDir(ownerKey));
-                call.resolve();
+                invalidateSafCache();
+                File privateDir = privateScopeDir(ownerKey);
+                deleteDirectory(privateDir);
+                if (failed || privateDir.exists()) {
+                    call.reject("部分缓存无法清空，请检查目录授权后重试。");
+                } else {
+                    call.resolve();
+                }
                 return;
             }
             pruneShareDir();
@@ -614,20 +658,16 @@ public class OfflineMediaPlugin extends Plugin {
             return;
         }
         writes.execute(() -> {
-            Uri previousUri = savedTreeUri();
             invalidateSafCache();
             SafScope saf = openSafScope(pickedUri, ownerKey, true);
             if (saf == null || saf.scopeDocId == null) {
-                if (previousUri == null || !previousUri.equals(pickedUri)) {
+                if (!knownTreeUris().contains(pickedUri)) {
                     releaseTreePermission(pickedUri);
                 }
                 call.reject("所选目录不可写入，请更换其他目录");
                 return;
             }
             saveTreeUri(pickedUri);
-            if (previousUri != null && !previousUri.equals(pickedUri)) {
-                releaseTreePermission(previousUri);
-            }
             migrateLegacyCache(ownerKey, legacyScope);
             int migratedAudio = migratePrivateToSaf(ownerKey, saf);
             invalidateSafCache();
@@ -647,34 +687,30 @@ public class OfflineMediaPlugin extends Plugin {
             return;
         }
         writes.execute(() -> {
-            Uri previous = savedTreeUri();
-            clearTreeUri();
+            saveTreeUri(null);
             invalidateSafCache();
-            if (previous != null) {
-                releaseTreePermission(previous);
-            }
             migrateLegacyCache(ownerKey, legacyScope);
             call.resolve(buildStorageInfo(ownerKey));
         });
     }
 
-    private void save(String ownerKey, String kind, String id, PluginCall call) throws IOException {
-        Uri treeUri = savedTreeUri();
-        SafScope saf = treeUri != null ? openSafScope(treeUri, ownerKey, false) : null;
-        if (saf != null) {
-            if (cachedSaf(saf.entries, kind, id) != null) {
-                return;
-            }
-        } else {
-            File existing = cachedFile(privateScopeDir(ownerKey), kind, id);
-            if (existing != null) {
-                existing.setLastModified(System.currentTimeMillis());
-                return;
-            }
+    private void save(
+        String ownerKey, String kind, String id, PluginCall call, CacheDownload download
+    ) throws IOException {
+        if (findCachedSaf(readableSafScopes(ownerKey), kind, id) != null) {
+            return;
+        }
+        File existing = cachedFile(privateScopeDir(ownerKey), kind, id);
+        if (existing != null) {
+            existing.setLastModified(System.currentTimeMillis());
+            return;
         }
 
-        DownloadedMedia downloaded = downloadToTempFile(kind, call.getString("url", ""), call.getString("origin", ""));
+        DownloadedMedia downloaded = downloadToTempFile(
+            kind, call.getString("url", ""), call.getString("origin", ""), download
+        );
         try {
+            download.check();
             String fileName = kind + "-" + id + downloaded.extension;
             Uri activeTree = savedTreeUri();
             SafScope writableSaf = activeTree != null ? openSafScope(activeTree, ownerKey, true) : null;
@@ -703,6 +739,12 @@ public class OfflineMediaPlugin extends Plugin {
     }
 
     private DownloadedMedia downloadToTempFile(String kind, String rawUrl, String rawOrigin) throws IOException {
+        return downloadToTempFile(kind, rawUrl, rawOrigin, null);
+    }
+
+    private DownloadedMedia downloadToTempFile(
+        String kind, String rawUrl, String rawOrigin, CacheDownload download
+    ) throws IOException {
         if (rawUrl == null || rawOrigin == null || rawUrl.isEmpty() || rawOrigin.isEmpty()) {
             throw new IOException("Missing media source");
         }
@@ -732,6 +774,10 @@ public class OfflineMediaPlugin extends Plugin {
         File partial = null;
         boolean success = false;
         try {
+            if (download != null) {
+                download.connection = request;
+                download.check();
+            }
             if (request.getResponseCode() != HttpURLConnection.HTTP_OK || request.getHeaderField("Content-Range") != null) {
                 throw new IOException("Invalid media response");
             }
@@ -747,6 +793,7 @@ public class OfflineMediaPlugin extends Plugin {
                 byte[] buffer = new byte[32 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (download != null) download.check();
                     bytes += count;
                     if (bytes > limit || (length >= 0 && bytes > length)) {
                         throw new IOException("Media too large");
@@ -760,6 +807,7 @@ public class OfflineMediaPlugin extends Plugin {
             success = true;
             return new DownloadedMedia(partial, extension, bytes);
         } finally {
+            if (download != null) download.connection = null;
             request.disconnect();
             if (!success && partial != null) {
                 partial.delete();
@@ -969,7 +1017,9 @@ public class OfflineMediaPlugin extends Plugin {
             if (existing.size == bytes) {
                 return;
             }
-            deleteSafDocument(existing.uri);
+            if (!deleteSafDocument(existing.uri)) {
+                throw new IOException("Unable to replace SAF document");
+            }
             removeSafCacheEntry(saf.treeUri, ownerKey, fileName);
         }
         ContentResolver resolver = getContext().getContentResolver();
@@ -989,7 +1039,7 @@ public class OfflineMediaPlugin extends Plugin {
         }
         String docId = DocumentsContract.getDocumentId(created);
         SafEntry entry = new SafEntry(docId, created, bytes, System.currentTimeMillis());
-        putSafCacheEntry(saf.treeUri, ownerKey, saf.scopeDocId, fileName, entry);
+        putSafCacheEntry(saf.treeUri, ownerKey, fileName, entry);
     }
 
     private int migratePrivateToSaf(String ownerKey, SafScope saf) {
@@ -1071,66 +1121,80 @@ public class OfflineMediaPlugin extends Plugin {
     private JSObject buildStorageInfo(String ownerKey) {
         Uri treeUri = savedTreeUri();
         JSObject info = new JSObject();
-        int audioCount = 0;
+        Set<String> audio = new HashSet<>();
         long totalBytes = 0;
-        if (treeUri != null) {
-            SafScope saf = openSafScope(treeUri, ownerKey, false);
-            boolean available = saf != null;
-            info.put("mode", "directory");
-            info.put("directoryLabel", formatTreeLabel(treeUri, available));
-            info.put("directoryAvailable", available);
-            if (available) {
-                for (Map.Entry<String, SafEntry> item : saf.entries.entrySet()) {
-                    String name = item.getKey();
-                    String kind = kindOfFileName(name);
-                    SafEntry entry = item.getValue();
-                    if (kind == null || !usableSize(entry.size, kind)) continue;
-                    totalBytes += entry.size;
-                    if ("audio".equals(kind)) {
-                        audioCount++;
-                    }
-                }
-            } else {
-                long[] stats = privateStats(privateScopeDir(ownerKey));
-                audioCount = (int) stats[0];
-                totalBytes = stats[1];
+        boolean activeAvailable = treeUri == null;
+        boolean unavailableDirectories = false;
+        for (Uri uri : knownTreeUris()) {
+            SafScope saf = openSafScope(uri, ownerKey, false);
+            if (uri.equals(treeUri)) activeAvailable = saf != null;
+            if (saf == null) {
+                unavailableDirectories = true;
+                continue;
             }
-        } else {
-            info.put("mode", "private");
-            info.put("directoryAvailable", true);
-            long[] stats = privateStats(privateScopeDir(ownerKey));
-            audioCount = (int) stats[0];
-            totalBytes = stats[1];
+            for (Map.Entry<String, SafEntry> item : saf.entries.entrySet()) {
+                String name = item.getKey();
+                String kind = kindOfFileName(name);
+                long size = item.getValue().size;
+                if (kind == null || !usableSize(size, kind)) continue;
+                totalBytes += size;
+                if ("audio".equals(kind)) audio.add(name);
+            }
         }
-        info.put("audioCount", audioCount);
+        for (File file : files(privateScopeDir(ownerKey))) {
+            String name = file.getName();
+            String kind = kindOfFileName(name);
+            long size = file.length();
+            if (kind == null || !usableSize(size, kind)) continue;
+            totalBytes += size;
+            if ("audio".equals(kind)) audio.add(name);
+        }
+        info.put("mode", treeUri == null ? "private" : "directory");
+        if (treeUri != null) info.put("directoryLabel", formatTreeLabel(treeUri, activeAvailable));
+        info.put("directoryAvailable", activeAvailable);
+        info.put("hasUnavailableDirectories", unavailableDirectories);
+        info.put("audioCount", audio.size());
         info.put("totalBytes", totalBytes);
         return info;
     }
 
-    private long[] privateStats(File directory) {
-        long audioCount = 0;
-        long totalBytes = 0;
-        for (File file : files(directory)) {
-            String kind = kindOfFileName(file.getName());
-            long length = file.length();
-            if (kind == null || !usableSize(length, kind)) continue;
-            totalBytes += length;
-            if ("audio".equals(kind)) {
-                audioCount++;
-            }
+    private Set<Uri> knownTreeUris() {
+        Set<Uri> uris = new LinkedHashSet<>();
+        Uri active = savedTreeUri();
+        if (active != null) uris.add(active);
+        for (String raw : prefs().getStringSet(KEY_KNOWN_TREES, java.util.Collections.emptySet())) {
+            uris.add(Uri.parse(raw));
         }
-        return new long[] { audioCount, totalBytes };
+        return uris;
+    }
+
+    private List<SafScope> readableSafScopes(String ownerKey) {
+        List<SafScope> scopes = new ArrayList<>();
+        for (Uri uri : knownTreeUris()) {
+            SafScope scope = openSafScope(uri, ownerKey, false);
+            if (scope != null) scopes.add(scope);
+        }
+        return scopes;
+    }
+
+    private static SafEntry findCachedSaf(List<SafScope> scopes, String kind, String id) {
+        for (SafScope scope : scopes) {
+            SafEntry entry = cachedSaf(scope.entries, kind, id);
+            if (entry != null) return entry;
+        }
+        return null;
+    }
+
+    private static String safCacheKey(Uri treeUri, String ownerKey) {
+        return ownerKey + "|" + treeUri;
     }
 
     private SafScope openSafScope(Uri treeUri, String ownerKey, boolean create) {
-        String uriString = treeUri.toString();
+        String cacheKey = safCacheKey(treeUri, ownerKey);
         synchronized (safCacheLock) {
-            if (uriString.equals(cachedTreeUri)
-                && ownerKey.equals(cachedOwnerKey)
-                && cachedSafEntries != null
-                && (!create || cachedScopeDocId != null)) {
-                String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
-                return new SafScope(treeUri, rootDocId, cachedScopeDocId, new HashMap<>(cachedSafEntries));
+            SafScope cached = cachedSafScopes.get(cacheKey);
+            if (cached != null && (!create || cached.scopeDocId != null)) {
+                return new SafScope(treeUri, cached.rootDocId, cached.scopeDocId, new HashMap<>(cached.entries));
             }
         }
 
@@ -1145,10 +1209,7 @@ public class OfflineMediaPlugin extends Plugin {
             if (!create) {
                 Map<String, SafEntry> empty = new HashMap<>();
                 synchronized (safCacheLock) {
-                    cachedTreeUri = uriString;
-                    cachedOwnerKey = ownerKey;
-                    cachedScopeDocId = null;
-                    cachedSafEntries = empty;
+                    cachedSafScopes.put(cacheKey, new SafScope(treeUri, rootDocId, null, empty));
                 }
                 return new SafScope(treeUri, rootDocId, null, new HashMap<>());
             }
@@ -1184,10 +1245,7 @@ public class OfflineMediaPlugin extends Plugin {
             return null;
         }
         synchronized (safCacheLock) {
-            cachedTreeUri = uriString;
-            cachedOwnerKey = ownerKey;
-            cachedScopeDocId = scopeDocId;
-            cachedSafEntries = new HashMap<>(entries);
+            cachedSafScopes.put(cacheKey, new SafScope(treeUri, rootDocId, scopeDocId, new HashMap<>(entries)));
         }
         return new SafScope(treeUri, rootDocId, scopeDocId, entries);
     }
@@ -1309,46 +1367,33 @@ public class OfflineMediaPlugin extends Plugin {
         }
     }
 
-    private void deleteSafDocument(Uri docUri) {
+    private boolean deleteSafDocument(Uri docUri) {
         try {
-            DocumentsContract.deleteDocument(getContext().getContentResolver(), docUri);
-        } catch (FileNotFoundException | RuntimeException ignored) {
-            // Document may have been removed externally.
+            return DocumentsContract.deleteDocument(getContext().getContentResolver(), docUri);
+        } catch (FileNotFoundException alreadyRemoved) {
+            return true;
+        } catch (RuntimeException error) {
+            return false;
         }
     }
 
     private void invalidateSafCache() {
         synchronized (safCacheLock) {
-            cachedTreeUri = null;
-            cachedOwnerKey = null;
-            cachedScopeDocId = null;
-            cachedSafEntries = null;
+            cachedSafScopes.clear();
         }
     }
 
-    private void putSafCacheEntry(Uri treeUri, String ownerKey, String scopeDocId, String name, SafEntry entry) {
+    private void putSafCacheEntry(Uri treeUri, String ownerKey, String name, SafEntry entry) {
         synchronized (safCacheLock) {
-            String uriString = treeUri.toString();
-            if (!uriString.equals(cachedTreeUri) || !ownerKey.equals(cachedOwnerKey)) {
-                cachedTreeUri = uriString;
-                cachedOwnerKey = ownerKey;
-                cachedSafEntries = new HashMap<>();
-            }
-            cachedScopeDocId = scopeDocId;
-            if (cachedSafEntries == null) {
-                cachedSafEntries = new HashMap<>();
-            }
-            cachedSafEntries.put(name, entry);
+            SafScope cached = cachedSafScopes.get(safCacheKey(treeUri, ownerKey));
+            if (cached != null) cached.entries.put(name, entry);
         }
     }
 
     private void removeSafCacheEntry(Uri treeUri, String ownerKey, String name) {
         synchronized (safCacheLock) {
-            if (treeUri.toString().equals(cachedTreeUri)
-                && ownerKey.equals(cachedOwnerKey)
-                && cachedSafEntries != null) {
-                cachedSafEntries.remove(name);
-            }
+            SafScope cached = cachedSafScopes.get(safCacheKey(treeUri, ownerKey));
+            if (cached != null) cached.entries.remove(name);
         }
     }
 
@@ -1365,11 +1410,16 @@ public class OfflineMediaPlugin extends Plugin {
     }
 
     private void saveTreeUri(Uri treeUri) {
-        prefs().edit().putString(KEY_TREE_URI, treeUri.toString()).apply();
-    }
-
-    private void clearTreeUri() {
-        prefs().edit().remove(KEY_TREE_URI).apply();
+        Set<String> known = new HashSet<>();
+        for (Uri uri : knownTreeUris()) known.add(uri.toString());
+        SharedPreferences.Editor editor = prefs().edit();
+        if (treeUri == null) {
+            editor.remove(KEY_TREE_URI);
+        } else {
+            known.add(treeUri.toString());
+            editor.putString(KEY_TREE_URI, treeUri.toString());
+        }
+        editor.putStringSet(KEY_KNOWN_TREES, known).apply();
     }
 
     private void releaseTreePermission(Uri treeUri) {
