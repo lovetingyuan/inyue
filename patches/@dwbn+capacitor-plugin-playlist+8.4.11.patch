@@ -47,6 +47,56 @@ index 18b7ff9..55069ab 100644
      @PluginMethod
      fun setPlaylistItems(call: PluginCall) {
          val items: JSArray = call.getArray("items")
+diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/RmxAudioPlayer.java b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/RmxAudioPlayer.java
+index 60926d1..563b70e 100644
+--- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/RmxAudioPlayer.java
++++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/RmxAudioPlayer.java
+@@ -49,13 +49,14 @@ public class RmxAudioPlayer implements MediaControlsListener {
+     private boolean resetStreamOnPause = true;
+     private long stallTimeoutMs = PlaylistPlaybackPolicy.STALL_THRESHOLD_MS;
+     private boolean listenersRegistered = false;
++    private boolean positionTickerRunning = false;
+     private ExoPlayer attachedPlayer;
+ 
+     private final Runnable positionTicker = new Runnable() {
+         @Override
+         public void run() {
+             emitPositionIfNeeded();
+-            if (listenersRegistered) {
++            if (positionTickerRunning) {
+                 mainHandler.postDelayed(this, POSITION_TICK_MS);
+             }
+         }
+@@ -432,11 +433,13 @@ public class RmxAudioPlayer implements MediaControlsListener {
+ 
+     public void pause() {
+         Log.i(TAG, "Pausing, removing event listeners");
++        listenersRegistered = false;
+         stopPositionTicker();
+     }
+ 
+     public void resume() {
+         Log.i(TAG, "Resumed, wiring up event listeners");
++        listenersRegistered = true;
+         startPositionTicker();
+         updateCurrentPlaybackInformation();
+     }
+@@ -473,13 +476,13 @@ public class RmxAudioPlayer implements MediaControlsListener {
+     }
+ 
+     private void startPositionTicker() {
+-        listenersRegistered = true;
++        positionTickerRunning = true;
+         mainHandler.removeCallbacks(positionTicker);
+         mainHandler.post(positionTicker);
+     }
+ 
+     private void stopPositionTicker() {
+-        listenersRegistered = false;
++        positionTickerRunning = false;
+         mainHandler.removeCallbacks(positionTicker);
+     }
+ 
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt
 index 0f9612d..4f5bb12 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/manager/PlaylistManager.kt

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { Clock, Plus, Timer, TimerOff } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import { usePlayerStore } from "~/stores/player";
 import {
   formatSleepTimerRemaining,
+  getSleepTimerRemainingMinutes,
   SLEEP_TIMER_EXTEND_MINUTES,
   SLEEP_TIMER_PRESETS,
 } from "~/utils/sleep-timer";
@@ -13,7 +14,7 @@ import type { SleepTimerDurationMinutes } from "~/types/sleep-timer";
 defineOptions({ name: "SleepTimerMenu" });
 
 const player = usePlayerStore();
-const { sleepTimerRemainingSeconds, sleepTimerActive } = storeToRefs(player);
+const { mode, sleepTimerRemainingSeconds, sleepTimerActive } = storeToRefs(player);
 
 const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 const menuId = `sleep-timer-menu-${rawId}`;
@@ -21,10 +22,17 @@ const anchorName = `--${menuId}`;
 const menu = useTemplateRef<HTMLElement>("menu");
 const open = ref(false);
 
+const disabled = computed(() => mode.value === "single-stop");
 const remainingLabel = computed(() => formatSleepTimerRemaining(sleepTimerRemainingSeconds.value));
-const triggerLabel = computed(() =>
-  sleepTimerActive.value ? `定时停止，剩余 ${remainingLabel.value}` : "定时停止",
+const remainingMinutes = computed(() =>
+  Math.max(1, getSleepTimerRemainingMinutes(sleepTimerRemainingSeconds.value)),
 );
+const triggerLabel = computed(() => {
+  if (disabled.value) {
+    return "单曲停止模式下不可用定时停止";
+  }
+  return sleepTimerActive.value ? `定时停止，剩余 ${remainingMinutes.value} 分钟` : "定时停止";
+});
 
 function closeMenu() {
   const element = menu.value;
@@ -39,11 +47,17 @@ function syncOpenState() {
 
 function selectPreset(minutes: SleepTimerDurationMinutes) {
   closeMenu();
+  if (disabled.value) {
+    return;
+  }
   void player.setSleepTimerDuration(minutes);
 }
 
 function extend() {
   closeMenu();
+  if (disabled.value) {
+    return;
+  }
   void player.extendSleepTimer(SLEEP_TIMER_EXTEND_MINUTES);
 }
 
@@ -51,6 +65,12 @@ function cancel() {
   closeMenu();
   void player.cancelSleepTimer();
 }
+
+watch(disabled, (isDisabled) => {
+  if (isDisabled) {
+    closeMenu();
+  }
+});
 
 defineExpose({ closeMenu });
 </script>
@@ -68,7 +88,8 @@ defineExpose({ closeMenu });
     aria-haspopup="menu"
     :aria-expanded="open"
     :aria-controls="menuId"
-    :popovertarget="menuId"
+    :popovertarget="disabled ? undefined : menuId"
+    :disabled="disabled"
     :style="`anchor-name: ${anchorName}`"
   >
     <Timer
@@ -76,7 +97,19 @@ defineExpose({ closeMenu });
       :stroke-width="1.8"
       aria-hidden="true"
     />
-    <span v-if="sleepTimerActive">{{ remainingLabel }}</span>
+    <span v-if="sleepTimerActive" class="inline-flex items-center leading-none">
+      <span v-if="remainingMinutes <= 999" class="countdown">
+        <span
+          :style="`--value:${remainingMinutes};`"
+          aria-live="polite"
+          :aria-label="`${remainingMinutes} 分钟`"
+        >
+          {{ remainingMinutes }}
+        </span>
+      </span>
+      <span v-else>{{ remainingMinutes }}</span>
+      <span>分</span>
+    </span>
   </button>
   <ul
     :id="menuId"

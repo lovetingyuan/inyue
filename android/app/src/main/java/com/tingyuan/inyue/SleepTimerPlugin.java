@@ -45,13 +45,13 @@ public class SleepTimerPlugin extends Plugin {
 
     @PluginMethod
     public void setDuration(PluginCall call) {
-        Long durationMs = call.getLong("durationMs");
+        Long durationMs = readLongArg(call, "durationMs", null);
         if (durationMs == null || durationMs <= 0L) {
             call.reject("Invalid sleep timer duration", "invalidArgument");
             return;
         }
-        Float baseVolume = call.getFloat("baseVolume", 1.0f);
-        Long fadeDurationMs = call.getLong("fadeDurationMs", DEFAULT_FADE_MS);
+        Float baseVolume = readFloatArg(call, "baseVolume", 1.0f);
+        Long fadeDurationMs = readLongArg(call, "fadeDurationMs", DEFAULT_FADE_MS);
         float safeVolume = clampVolume(baseVolume != null ? baseVolume : 1.0f);
         long safeFade = fadeDurationMs != null ? Math.max(0L, fadeDurationMs) : DEFAULT_FADE_MS;
         CONTROLLER.setDuration(
@@ -70,7 +70,7 @@ public class SleepTimerPlugin extends Plugin {
 
     @PluginMethod
     public void updateBaseVolume(PluginCall call) {
-        Float volume = call.getFloat("volume");
+        Float volume = readFloatArg(call, "volume", null);
         if (volume == null) {
             call.resolve();
             return;
@@ -86,6 +86,30 @@ public class SleepTimerPlugin extends Plugin {
 
     void emitStateChange(JSObject state) {
         notifyListeners("stateChange", state, false);
+    }
+
+    @Nullable
+    private static Long readLongArg(PluginCall call, String name, @Nullable Long defaultValue) {
+        Object value = call.getData().opt(name);
+        if (value instanceof Number number) {
+            double numeric = number.doubleValue();
+            if (Double.isFinite(numeric)) {
+                return Math.round(numeric);
+            }
+        }
+        return defaultValue;
+    }
+
+    @Nullable
+    private static Float readFloatArg(PluginCall call, String name, @Nullable Float defaultValue) {
+        Object value = call.getData().opt(name);
+        if (value instanceof Number number) {
+            float numeric = number.floatValue();
+            if (Float.isFinite(numeric)) {
+                return numeric;
+            }
+        }
+        return defaultValue;
     }
 
     private static float clampVolume(float value) {

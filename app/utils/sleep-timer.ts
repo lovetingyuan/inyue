@@ -11,6 +11,11 @@ export const SLEEP_TIMER_PRESETS: readonly SleepTimerPreset[] = [
 export const SLEEP_TIMER_EXTEND_MINUTES = 15;
 export const SLEEP_TIMER_FADE_DURATION_MS = 5000;
 
+export function getSleepTimerRemainingMinutes(totalSeconds: number) {
+  const safe = Math.max(0, Math.ceil(totalSeconds));
+  return safe > 0 ? Math.ceil(safe / 60) : 0;
+}
+
 export function formatSleepTimerRemaining(totalSeconds: number) {
   const safe = Math.max(0, Math.ceil(totalSeconds));
   const hours = Math.floor(safe / 3600);

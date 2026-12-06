@@ -6,24 +6,18 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
-import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final String PREFS_NAME = "inyue_appearance";
     private static final String KEY_THEME = "theme";
-
-    private Boolean appliedDark;
-    private boolean rendererProcessGone;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -35,24 +29,19 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         configureWebView();
-        applyTheme(true);
+        applyTheme();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (rendererProcessGone) {
-            rendererProcessGone = false;
-            recreate();
-            return;
-        }
-        applyTheme(false);
+        applyTheme();
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        applyTheme(true);
+        applyTheme();
     }
 
     void setThemePreference(String theme) {
@@ -60,7 +49,7 @@ public class MainActivity extends BridgeActivity {
         if (!theme.equals(prefs.getString(KEY_THEME, "system"))) {
             prefs.edit().putString(KEY_THEME, theme).apply();
         }
-        applyTheme(false);
+        applyTheme();
     }
 
     private void configureWebView() {
@@ -76,30 +65,9 @@ public class MainActivity extends BridgeActivity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
-        bridge.addWebViewListener(
-            new WebViewListener() {
-                @Override
-                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                    if (isFinishing() || isDestroyed()) {
-                        return true;
-                    }
-                    if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
-                        runOnUiThread(() -> {
-                            if (!isFinishing() && !isDestroyed()) {
-                                recreate();
-                            }
-                        });
-                    } else {
-                        rendererProcessGone = true;
-                    }
-                    return true;
-                }
-            }
-        );
     }
 
-    private void applyTheme(boolean force) {
+    private void applyTheme() {
         String preference = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_THEME, "system");
         boolean isDark;
         if ("dark".equals(preference)) {
@@ -110,11 +78,6 @@ public class MainActivity extends BridgeActivity {
             isDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         }
-
-        if (!force && appliedDark != null && appliedDark == isDark) {
-            return;
-        }
-        appliedDark = isDark;
 
         Window window = getWindow();
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());

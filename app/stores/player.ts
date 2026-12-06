@@ -75,11 +75,16 @@ export const usePlayerStore = defineStore("player", () => {
     const byId = new Map(tracks.value.map((track) => [track.id, track]));
     return order.value.flatMap((trackId) => byId.get(trackId) ?? []);
   });
+  interface NativeProgressSample {
+    trackId?: string;
+    position?: number;
+    playing?: boolean;
+    loading?: boolean;
+  }
+
   let player: PlaylistPlugin | undefined;
   let listener: PluginListenerHandle | undefined;
-  let nativeProgress:
-    | { getProgress(): Promise<{ trackId?: string; position?: number }> }
-    | undefined;
+  let nativeProgress: { getProgress(): Promise<NativeProgressSample> } | undefined;
   let nativeRead: Promise<void> | undefined;
   let nativeQueueSynced = false;
   const nativeLoadTarget = ref("");
@@ -143,7 +148,15 @@ export const usePlayerStore = defineStore("player", () => {
     );
   }
 
+  function isSleepTimerDisabled() {
+    return mode.value === "single-stop";
+  }
+
   function applyNativeSleepTimerState(state: NativeSleepTimerState) {
+    if (isSleepTimerDisabled() && state.active) {
+      void cancelSleepTimer();
+      return;
+    }
     if (state.active && state.remainingMs > 0) {
       sleepTimerEndAt.value = Date.now() + state.remainingMs;
     } else {
@@ -259,7 +272,7 @@ export const usePlayerStore = defineStore("player", () => {
 
   watch(
     [sleepTimerEndAt, visibility],
-    ([endAt, docVisibility], [, previousVisibility], onCleanup) => {
+    ([endAt, docVisibility], [, previousVisibility]) => {
       stopSleepTimerCountdown();
       refreshSleepTimerRemaining();
       if (endAt !== null) {
@@ -269,30 +282,23 @@ export const usePlayerStore = defineStore("player", () => {
         if (!native) {
           tickWebSleepTimer();
         }
-        if (native && docVisibility === "visible") {
-          if (previousVisibility !== "visible" && typeof requestAnimationFrame === "function") {
-            const frame = requestAnimationFrame(() => {
-              syncFromNativeSleepTimer();
-            });
-            onCleanup(() => cancelAnimationFrame(frame));
-          } else {
-            syncFromNativeSleepTimer();
-          }
-        }
+      }
+      if (native && docVisibility === "visible" && previousVisibility !== "visible") {
+        syncFromNativeSleepTimer();
       }
     },
     { flush: "sync" },
   );
 
   async function applySleepTimerDurationMs(durationMs: number) {
-    if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    if (isSleepTimerDisabled() || !Number.isFinite(durationMs) || durationMs <= 0) {
       await cancelSleepTimer();
       return;
     }
     const revision = ++sleepTimerRevision;
     if (native && isNativeSleepTimerAvailable()) {
       await ensureNativeSleepTimerListener();
-      if (revision !== sleepTimerRevision) {
+      if (revision !== sleepTimerRevision || isSleepTimerDisabled()) {
         return;
       }
       sleepTimerEndAt.value = Date.now() + durationMs;
@@ -303,6 +309,12 @@ export const usePlayerStore = defineStore("player", () => {
           baseVolume: volume.value,
           fadeDurationMs: SLEEP_TIMER_FADE_DURATION_MS,
         });
+        if (isSleepTimerDisabled()) {
+          if (revision === sleepTimerRevision) {
+            await cancelSleepTimer();
+          }
+          return;
+        }
         if (revision === sleepTimerRevision) {
           applyNativeSleepTimerState(state);
         }
@@ -348,7 +360,53 @@ export const usePlayerStore = defineStore("player", () => {
     queueSync = undefined;
   }
 
-  function readNativeProgress() {
+  function syncNativeActiveTrack(trackId: string) {
+    const track = tracks.value.find((item) => item.id === trackId);
+    if (!track) {
+      return;
+    }
+    if (isNativeLocalUri(track.url)) {
+      const revision = ownerRevision;
+      void nativeCachedTrack(track)
+        .then((cached) => {
+          if (
+            cached &&
+            revision === ownerRevision &&
+            cached.coverUrl &&
+            cached.coverUrl !== track.coverUrl
+          ) {
+            tracks.value = tracks.value.map((item) =>
+              item.id === track.id ? { ...item, coverUrl: cached.coverUrl } : item,
+            );
+          }
+        })
+        .catch(() => undefined);
+    } else {
+      void cachePlayingTrack(track).catch(() => undefined);
+    }
+  }
+
+  function applyNativeTrackChange(nextId: string, resetPosition: boolean) {
+    if (!order.value.includes(nextId)) {
+      return false;
+    }
+    const previous = id.value;
+    if (previous === nextId) {
+      return false;
+    }
+    if (resetPosition) {
+      position.value = 0;
+      sampledPosition.value = undefined;
+    }
+    id.value = nextId;
+    if (previous) {
+      promoteNativeCache(previous);
+    }
+    syncNativeActiveTrack(nextId);
+    return true;
+  }
+
+  function readNativeProgress(reconcileState = false) {
     if (nativeRead) {
       return nativeRead;
     }
@@ -371,7 +429,41 @@ export const usePlayerStore = defineStore("player", () => {
         if (nativeRead !== read || revision !== ownerRevision || trackId !== id.value) {
           return;
         }
+        const canReconcile =
+          nativeQueueSynced &&
+          !pendingTrack.value &&
+          !nativeLoadTarget.value &&
+          !nativeSeeking.value;
+        if (sample.trackId && sample.trackId !== trackId) {
+          if (canReconcile && order.value.includes(sample.trackId)) {
+            if (sample.position !== undefined) {
+              position.value = sample.position;
+            }
+            applyNativeTrackChange(sample.trackId, sample.position === undefined);
+            sampledPosition.value = sample.position;
+            if (typeof sample.playing === "boolean") {
+              playing.value = sample.playing;
+            }
+            if (typeof sample.loading === "boolean") {
+              loading.value = sample.loading;
+            }
+          } else {
+            sampledPosition.value = undefined;
+          }
+          return;
+        }
         sampledPosition.value = sample.trackId === trackId ? sample.position : undefined;
+        if (reconcileState && canReconcile && sample.trackId === trackId) {
+          if (sample.position !== undefined) {
+            position.value = sample.position;
+          }
+          if (typeof sample.playing === "boolean") {
+            playing.value = sample.playing;
+          }
+          if (typeof sample.loading === "boolean") {
+            loading.value = sample.loading;
+          }
+        }
       })
       .catch(() => {
         if (nativeRead === read) {
@@ -387,9 +479,9 @@ export const usePlayerStore = defineStore("player", () => {
     return read;
   }
 
-  function sampleProgress() {
+  function sampleProgress(reconcileState = false) {
     if (native) {
-      return Boolean(readNativeProgress());
+      return Boolean(readNativeProgress(reconcileState));
     }
     if (
       !playing.value ||
@@ -406,31 +498,20 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   const { pause: stopProgressSampling, resume: startProgressSampling } = useIntervalFn(
-    sampleProgress,
+    () => {
+      sampleProgress(false);
+    },
     100,
     { immediate: false },
   );
   watch(
     [id, playing, pendingTrack, visibility, nativeLoadTarget, nativeSeeking],
-    ([, , , docVisibility], [, , , previousVisibility], onCleanup) => {
+    ([, , , docVisibility], [, , , previousVisibility]) => {
       nativeRead = undefined;
       sampledPosition.value = undefined;
       stopProgressSampling();
-      if (
-        native &&
-        docVisibility === "visible" &&
-        previousVisibility !== "visible" &&
-        typeof requestAnimationFrame === "function"
-      ) {
-        const frame = requestAnimationFrame(() => {
-          if (sampleProgress() && playing.value) {
-            startProgressSampling();
-          }
-        });
-        onCleanup(() => cancelAnimationFrame(frame));
-        return;
-      }
-      if (sampleProgress() && playing.value) {
+      const resumed = native && docVisibility === "visible" && previousVisibility !== "visible";
+      if (sampleProgress(resumed) && playing.value) {
         startProgressSampling();
       }
     },
@@ -727,21 +808,55 @@ export const usePlayerStore = defineStore("player", () => {
         playbackError();
         return;
       }
-      if (status.msgType === eventType.RMXSTATUS_STOPPED) {
-        loading.value = false;
+      if (status.msgType === eventType.RMXSTATUS_TRACK_CHANGED) {
+        // Android can report the first track while replacing the native queue.
+        if (nativeLoadTarget.value && status.trackId !== nativeLoadTarget.value) {
+          return;
+        }
+        if (!applyNativeTrackChange(status.trackId, true) && status.trackId === id.value) {
+          void readNativeProgress(true);
+        }
+        return;
+      }
+      if (status.msgType === eventType.RMXSTATUS_PLAYLIST_COMPLETED) {
+        if (!nativeLoadTarget.value) {
+          playing.value = false;
+          loading.value = false;
+        }
+        return;
+      }
+      if (
+        status.msgType === eventType.RMXSTATUS_COMPLETED ||
+        status.msgType === eventType.RMXSTATUS_STOPPED
+      ) {
+        if (status.msgType === eventType.RMXSTATUS_STOPPED) {
+          loading.value = false;
+        }
+        if (nativeLoadTarget.value) {
+          return;
+        }
+        if (status.msgType === eventType.RMXSTATUS_STOPPED && !status.value) {
+          playing.value = false;
+          return;
+        }
+        if (
+          status.value &&
+          "currentPosition" in status.value &&
+          status.trackId === id.value &&
+          status.value.status !== "playing"
+        ) {
+          position.value = status.value.currentPosition;
+          playing.value = false;
+          loading.value = status.value.status === "loading";
+        }
+        return;
       }
       if (status.value && "currentPosition" in status.value) {
         // Android can report the first track while replacing the native queue.
         if (nativeLoadTarget.value && status.trackId !== nativeLoadTarget.value) {
           return;
         }
-        const previous = id.value;
-        if (order.value.includes(status.trackId)) {
-          id.value = status.trackId;
-        }
-        if (previous && previous !== id.value) {
-          promoteNativeCache(previous);
-        }
+        applyNativeTrackChange(status.trackId, false);
         position.value = status.value.currentPosition;
         playing.value = status.value.status === "playing";
         loading.value = status.value.status === "loading";
@@ -752,26 +867,7 @@ export const usePlayerStore = defineStore("player", () => {
           nativeResumeAfterError = false;
         }
         if (status.msgType === eventType.RMXSTATUS_PLAYING) {
-          const track = tracks.value.find((item) => item.id === status.trackId);
-          if (track && isNativeLocalUri(track.url)) {
-            const revision = ownerRevision;
-            void nativeCachedTrack(track)
-              .then((cached) => {
-                if (
-                  cached &&
-                  revision === ownerRevision &&
-                  cached.coverUrl &&
-                  cached.coverUrl !== track.coverUrl
-                ) {
-                  tracks.value = tracks.value.map((item) =>
-                    item.id === track.id ? { ...item, coverUrl: cached.coverUrl } : item,
-                  );
-                }
-              })
-              .catch(() => undefined);
-          } else if (track) {
-            void cachePlayingTrack(track).catch(() => undefined);
-          }
+          syncNativeActiveTrack(status.trackId);
         }
       }
     });
@@ -1376,6 +1472,9 @@ export const usePlayerStore = defineStore("player", () => {
               if (targetQueueKey) {
                 queueSource.value = targetQueueKey;
               }
+              if (native && nativeQueueSynced) {
+                void readNativeProgress(true);
+              }
             })
             .catch(() => undefined)
             .finally(resolve);
@@ -1471,6 +1570,9 @@ export const usePlayerStore = defineStore("player", () => {
     mode.value = snapshot?.mode ?? mode.value;
     if (mode.value === "loop" && valid.length < 2) {
       mode.value = "sequential";
+    }
+    if (mode.value === "single-stop" && sleepTimerEndAt.value !== null) {
+      void cancelSleepTimer();
     }
     const next = availableMap.has(selected) ? selected : valid[0];
     if (!next) {
@@ -1630,6 +1732,9 @@ export const usePlayerStore = defineStore("player", () => {
     if (nextMode === mode.value) {
       return;
     }
+    if (nextMode === "single-stop") {
+      await cancelSleepTimer();
+    }
     if (!id.value) {
       mode.value = nextMode;
       return;
@@ -1729,7 +1834,7 @@ export const usePlayerStore = defineStore("player", () => {
     );
   }
 
-  async function release() {
+  async function release(cancelTimer = true) {
     const output = player;
     const statusListener = listener;
     const sleepListener = nativeSleepTimerListener;
@@ -1740,7 +1845,9 @@ export const usePlayerStore = defineStore("player", () => {
     player = undefined;
     nativeQueueSynced = false;
     nativeResumeAfterError = false;
-    await cancelSleepTimer();
+    if (cancelTimer) {
+      await cancelSleepTimer();
+    }
     if (audio) {
       audio.ontimeupdate = audio.onplay = audio.onpause = audio.onended = audio.onerror = null;
       audio.onloadstart = audio.onwaiting = audio.oncanplay = audio.onplaying = null;
@@ -1766,6 +1873,7 @@ export const usePlayerStore = defineStore("player", () => {
     if (!import.meta.client || requestedOwner === userId) {
       return operations;
     }
+    const shouldCancelSleepTimer = Boolean(owner || !userId);
     requestedOwner = userId;
     const generation = ++ownerRevision;
     selection?.abort();
@@ -1775,7 +1883,9 @@ export const usePlayerStore = defineStore("player", () => {
     mediaWrites?.abort();
     mediaWrites = userId ? new AbortController() : undefined;
     webPlayback = undefined;
-    void cancelSleepTimer();
+    if (shouldCancelSleepTimer) {
+      void cancelSleepTimer();
+    }
     audio?.pause();
     void player?.pause().catch(() => undefined);
     resetQueue();
@@ -1783,7 +1893,7 @@ export const usePlayerStore = defineStore("player", () => {
       if (generation !== ownerRevision) {
         return;
       }
-      await release();
+      await release(shouldCancelSleepTimer);
       if (generation !== ownerRevision) {
         return;
       }
@@ -1937,7 +2047,6 @@ export const usePlayerStore = defineStore("player", () => {
     pendingTrack.value = { ...track, coverUrl: pendingCoverUrl };
     error.value = "";
     webPlayback = undefined;
-    void cancelSleepTimer();
     audio?.pause();
     let backgroundSync: (() => void) | undefined;
     try {

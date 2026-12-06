@@ -52,8 +52,6 @@ export function useAppSession() {
   let osOfflineTimer: ReturnType<typeof setTimeout> | undefined;
   let confirmOfflineTimer: ReturnType<typeof setTimeout> | undefined;
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
-  let resumeRefreshFrame: number | undefined;
-  let resumeRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   let refreshNativeStatus: (() => Promise<void>) | undefined;
   let disposed = false;
   const networkListeners: PluginListenerHandle[] = [];
@@ -86,40 +84,6 @@ export function useAppSession() {
     }
   }
 
-  function clearResumeRefresh() {
-    if (resumeRefreshFrame !== undefined) {
-      cancelAnimationFrame(resumeRefreshFrame);
-      resumeRefreshFrame = undefined;
-    }
-    if (resumeRefreshTimer !== undefined) {
-      clearTimeout(resumeRefreshTimer);
-      resumeRefreshTimer = undefined;
-    }
-  }
-
-  function scheduleNativeResumeRefresh() {
-    if (disposed || !refreshNativeStatus) {
-      return;
-    }
-    clearResumeRefresh();
-    const run = () => {
-      resumeRefreshTimer = setTimeout(() => {
-        resumeRefreshTimer = undefined;
-        if (!disposed && visible.value === "visible") {
-          void refreshNativeStatus?.();
-        }
-      }, 120);
-    };
-    if (typeof requestAnimationFrame === "function") {
-      resumeRefreshFrame = requestAnimationFrame(() => {
-        resumeRefreshFrame = undefined;
-        run();
-      });
-    } else {
-      run();
-    }
-  }
-
   function abortActiveProbe() {
     if (probeController) {
       probeController.abort();
@@ -130,7 +94,6 @@ export function useAppSession() {
   }
 
   function pauseBackgroundProbes() {
-    clearResumeRefresh();
     clearConfirmOfflineTimer();
     clearRecoveryTimer();
     abortActiveProbe();
@@ -420,7 +383,7 @@ export function useAppSession() {
     }
     if (app.native && refreshNativeStatus) {
       if (Date.now() - lastNativeResumeAt > 1_000) {
-        scheduleNativeResumeRefresh();
+        void refreshNativeStatus();
       }
       return;
     }
@@ -522,7 +485,7 @@ export function useAppSession() {
         App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) {
             lastNativeResumeAt = Date.now();
-            scheduleNativeResumeRefresh();
+            void refreshNativeStatus?.();
           } else {
             pauseBackgroundProbes();
           }

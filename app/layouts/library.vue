@@ -19,7 +19,7 @@ import {
 import { NuxtLink } from "#components";
 import { useRoute } from "#app";
 import { ArrowUpCircle, Download, Menu, Plus, Search, Settings, X } from "@lucide/vue";
-import { onClickOutside, useDocumentVisibility, useMediaQuery, useTimeoutFn } from "@vueuse/core";
+import { onClickOutside, useDocumentVisibility, useMediaQuery } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import PlaylistEditorDialog from "~/components/PlaylistEditorDialog.vue";
 import { usePlaylistQuery } from "~/composables/useLibraryQueries";
@@ -165,20 +165,9 @@ watch(
 );
 if (native.value) {
   const visibility = useDocumentVisibility();
-  const { start: scheduleUpdateCheck, stop: cancelUpdateCheck } = useTimeoutFn(
-    () => {
-      if (visibility.value === "visible") {
-        void update.checkForUpdate();
-      }
-    },
-    1000,
-    { immediate: false },
-  );
   watch(visibility, (state) => {
     if (state === "visible") {
-      scheduleUpdateCheck();
-    } else {
-      cancelUpdateCheck();
+      void update.checkForUpdate();
     }
   });
 }
