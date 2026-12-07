@@ -205,10 +205,11 @@ async function playFirst() {
           </p>
         </div>
         <AsyncButton
-          v-if="firstPlayable"
+          v-if="firstPlayable || songsSyncing"
           type="button"
           class="btn btn-primary btn-circle shrink-0 sm:btn-lg"
-          aria-label="播放歌单"
+          :aria-label="songsSyncing && !firstPlayable ? '正在加载歌曲列表' : '播放歌单'"
+          :loading="songsSyncing"
           :action="playFirst"
         >
           <template #icon>
@@ -333,7 +334,6 @@ async function playFirst() {
               :playback-loading="playbackLoading"
               :offline="app.offline"
               :cached="Boolean(offlineAudio?.has(song.id))"
-              :syncing="songsSyncing"
               :downloading="isDownloading(song.id)"
               :sharing="isSharing(song.id)"
               @play="play($event)"
@@ -401,7 +401,6 @@ async function playFirst() {
                 </span>
                 <MusicArtwork
                   :src="song.coverId ? coverUrls[song.coverId] : undefined"
-                  :shimmer="songsSyncing"
                   class="w-10"
                 />
                 <span class="min-w-0 flex-1">

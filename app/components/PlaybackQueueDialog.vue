@@ -157,7 +157,7 @@ defineExpose({
                 </span>
                 <PlayingBars
                   v-if="playing && item.id === currentTrackId"
-                  class="mr-1 size-4 shrink-0 text-primary"
+                  class="size-4 shrink-0 text-primary"
                 />
               </AsyncButton>
             </li>

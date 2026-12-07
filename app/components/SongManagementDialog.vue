@@ -132,6 +132,7 @@ async function removeSong() {
   try {
     await libraryDelete.mutateAsync({ kind: "song", id });
     dialog.value?.close();
+    app.showToast("已删除歌曲", { tone: "success" });
   } catch (cause) {
     dialogError.value = libraryError(cause);
   }

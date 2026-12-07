@@ -1,10 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { devOrigin, devPort } from "../shared/dev-server.mjs";
+import { androidDevUserAgent, devOrigin, devPort } from "../shared/dev-server.mjs";
 import { isRunning, lockAndroidBuild } from "./android-build-lock.mjs";
 
 const require = createRequire(import.meta.url);
@@ -14,6 +15,12 @@ const host = new URL(devOrigin).hostname;
 const port = String(devPort);
 const args = process.argv.slice(2);
 const liveReloadApk = "temp/android-live-reload/outputs/apk/debug/app-debug.apk";
+const startupTimeoutMs = 180_000;
+const readinessTimeoutMs = 60_000;
+const postInstallTimeoutMs = 30_000;
+const probeTimeoutMs = 30_000;
+const pollIntervalMs = 500;
+const probeUserAgent = `inYue-Android-Dev-Probe ${androidDevUserAgent}`;
 
 try {
   if (args.includes("--list") || args.includes("--version") || args.includes("-V")) {
@@ -76,7 +83,7 @@ async function develop(target) {
     }
 
     await waitForServer(server, exited, shutdown.signal);
-    await installApp(adb, target ?? devices[0], shutdown.signal);
+    await installApp(adb, target ?? devices[0], server, exited, shutdown.signal);
     release();
     release = undefined;
     console.log(`Web 和 Android 开发已就绪：${devOrigin}`);
@@ -104,13 +111,21 @@ async function develop(target) {
   }
 }
 
+function sameDirectory(left, right) {
+  const normalizedLeft = resolve(left);
+  const normalizedRight = resolve(right);
+  return windows
+    ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
+    : normalizedLeft === normalizedRight;
+}
+
 function hasProjectServer(pid) {
   try {
     const lock = JSON.parse(readFileSync(".nuxt/nuxt.lock", "utf8"));
     return (
       lock.command === "dev" &&
-      lock.url === devOrigin &&
-      resolve(lock.cwd) === process.cwd() &&
+      new URL(lock.url).origin === devOrigin &&
+      sameDirectory(lock.cwd, process.cwd()) &&
       (pid === undefined || lock.pid === pid) &&
       isRunning(lock.pid)
     );
@@ -119,49 +134,134 @@ function hasProjectServer(pid) {
   }
 }
 
-async function waitForServer(server, exited, signal) {
-  const timeout = AbortSignal.timeout(90_000);
-  const startup = new AbortController();
+function watchServerExit(exited) {
+  const controller = new AbortController();
   exited?.then((error) => {
-    startup.abort(error);
+    controller.abort(error);
   });
-  const waiting = AbortSignal.any([signal, timeout, startup.signal]);
+  return controller.signal;
+}
+
+async function waitForServer(server, exited, signal) {
+  const exitSignal = watchServerExit(exited);
+  const startupSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(startupTimeoutMs),
+    exitSignal,
+  ]);
+  try {
+    while (!startupSignal.aborted) {
+      if (hasProjectServer(server?.pid)) {
+        break;
+      }
+      await setTimeout(pollIntervalMs, undefined, { signal: startupSignal });
+    }
+  } catch (error) {
+    if (!startupSignal.aborted) {
+      throw error;
+    }
+  }
+  exitSignal.throwIfAborted();
+  signal.throwIfAborted();
+  if (!hasProjectServer(server?.pid)) {
+    throw new Error(`Nuxt 开发服务未在 ${devOrigin} 启动（等待 .nuxt/nuxt.lock 超时）。`);
+  }
+
+  await waitForReady(
+    server,
+    exited,
+    signal,
+    readinessTimeoutMs,
+    `Nuxt 开发服务未在 ${devOrigin} 就绪`,
+  );
+}
+
+async function waitForReady(server, exited, signal, timeoutMs, failurePrefix) {
+  const exitSignal = watchServerExit(exited);
+  const waiting = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs), exitSignal]);
+  let lastReason = "";
   try {
     while (!waiting.aborted) {
-      if (hasProjectServer(server?.pid) && (await nuxtResponds(waiting))) {
-        return;
+      if (hasProjectServer(server?.pid)) {
+        const probe = await probeNuxt(waiting);
+        if (probe.ok) {
+          return;
+        }
+        lastReason = probe.reason;
+      } else {
+        lastReason = "未检测到运行中的 .nuxt/nuxt.lock";
       }
-      await setTimeout(400, undefined, { signal: waiting });
+      await setTimeout(pollIntervalMs, undefined, { signal: waiting });
     }
   } catch (error) {
     if (!waiting.aborted) {
       throw error;
     }
   }
-  startup.signal.throwIfAborted();
+  exitSignal.throwIfAborted();
   signal.throwIfAborted();
-  throw new Error(`Nuxt 开发服务未在 ${devOrigin} 就绪。`);
+  const detail = lastReason ? `（${lastReason}）` : "";
+  throw new Error(`${failurePrefix}${detail}。`);
 }
 
-async function nuxtResponds(signal) {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(3_000)]);
-  const checks = await Promise.all(
-    [
-      ["/login", "text/html"],
-      ["/_nuxt/@vite/client", "javascript"],
-    ].map(async ([path, type]) => {
-      const response = await fetch(new URL(path, devOrigin), {
-        method: "HEAD",
-        redirect: "error",
-        signal: requestSignal,
-      }).catch(() => null);
-      return response?.ok && response.headers.get("content-type")?.includes(type);
-    }),
-  );
-  return checks.every(Boolean);
+async function probeNuxt(signal) {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(probeTimeoutMs)]);
+  const checks = await Promise.all([
+    probeEndpoint("/login", "text/html", { "user-agent": probeUserAgent }, requestSignal),
+    probeEndpoint("/_nuxt/@vite/client", "javascript", {}, requestSignal),
+  ]);
+  const failed = checks.find((check) => !check.ok);
+  return failed ?? { ok: true, reason: "" };
 }
 
-async function installApp(adb, device, signal) {
+function probeEndpoint(path, expectedType, headers, signal) {
+  return new Promise((resolveProbe) => {
+    if (signal.aborted) {
+      resolveProbe({ ok: false, reason: `HEAD ${path} 已中止` });
+      return;
+    }
+
+    let settled = false;
+    const finish = (result) => {
+      if (!settled) {
+        settled = true;
+        resolveProbe(result);
+      }
+    };
+
+    const req = httpRequest(
+      new URL(path, devOrigin),
+      { method: "HEAD", headers, signal },
+      (response) => {
+        response.on("error", () => {});
+        response.resume();
+        const status = response.statusCode ?? 0;
+        const rawType = response.headers["content-type"];
+        const contentType = Array.isArray(rawType) ? rawType.join("; ") : (rawType ?? "");
+        if (status >= 200 && status < 300 && contentType.includes(expectedType)) {
+          finish({ ok: true, reason: "" });
+        } else if (status >= 200 && status < 300) {
+          finish({
+            ok: false,
+            reason: `HEAD ${path} 响应类型异常（${contentType || "空"}）`,
+          });
+        } else {
+          finish({ ok: false, reason: `HEAD ${path} 返回 ${status}` });
+        }
+      },
+    );
+
+    req.on("error", (error) => {
+      const detail =
+        error?.name === "AbortError" ? "超时" : (error?.code ?? error?.message ?? "请求失败");
+      finish({ ok: false, reason: `HEAD ${path} ${detail}` });
+    });
+
+    req.end();
+  });
+}
+
+async function installApp(adb, device, server, exited, signal) {
   const configPath = "android/app/src/main/assets/capacitor.config.json";
   const original = existsSync(configPath) ? readFileSync(configPath) : undefined;
   try {
@@ -185,11 +285,13 @@ async function installApp(adb, device, signal) {
   }
 
   run(adb, ["-s", device, "install", "-r", liveReloadApk]);
-  const ready = await nuxtResponds(signal);
-  signal.throwIfAborted();
-  if (!ready) {
-    throw new Error(`Android 安装完成，但 Nuxt 开发服务已断开（${devOrigin}）。`);
-  }
+  await waitForReady(
+    server,
+    exited,
+    signal,
+    postInstallTimeoutMs,
+    `Android 安装完成，但 Nuxt 开发服务已断开（${devOrigin}）`,
+  );
   run(adb, ["-s", device, "reverse", `tcp:${port}`, `tcp:${port}`]);
   // Start after forwarding and let the WebView render without blocking ADB.
   run(adb, [

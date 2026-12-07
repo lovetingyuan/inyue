@@ -5,7 +5,7 @@ defineOptions({ name: "PlayingBars" });
 </script>
 
 <template>
-  <Signal class="playing-bars" aria-hidden="true" />
+  <Signal class="playing-bars" viewBox="2.5 0 24 24" aria-hidden="true" />
 </template>
 
 <style scoped>

@@ -66,7 +66,12 @@ async function save() {
   try {
     const result = await membership.mutateAsync({ songId, changes: updates });
     if (result.succeeded.length === updates.length) {
+      const added = updates.some((item) => item.included);
+      const removed = updates.some((item) => !item.included);
       dialog.value?.close();
+      app.showToast(added && removed ? "已更新所属歌单" : added ? "已加入歌单" : "已移出歌单", {
+        tone: "success",
+      });
     } else {
       partialSave.value = result.succeeded.length > 0;
       error.value = result.error;

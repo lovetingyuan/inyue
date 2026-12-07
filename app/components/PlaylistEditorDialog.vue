@@ -95,9 +95,11 @@ async function savePlaylist() {
   } else if (removeCover.value) {
     body.set("removeCover", "true");
   }
+  const editing = Boolean(playlistEdit.value);
   try {
     await playlistSave.mutateAsync({ playlistId: playlistEdit.value?.id, body });
     dialog.value?.close();
+    app.showToast(editing ? "已保存歌单" : "已新建歌单", { tone: "success" });
   } catch (cause) {
     const { field, message } = libraryFormError(cause);
     if (field === "name" || field === "cover" || field === "afterPlaylistId") {
@@ -117,6 +119,7 @@ async function removePlaylist() {
   try {
     await libraryDelete.mutateAsync({ kind: "playlist", id });
     dialog.value?.close();
+    app.showToast("已删除歌单", { tone: "success" });
   } catch (cause) {
     dialogError.value = libraryError(cause);
   }

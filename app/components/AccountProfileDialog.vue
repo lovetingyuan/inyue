@@ -116,6 +116,7 @@ async function save() {
   try {
     await session.saveAccountProfile(id, body);
     dialog.value?.close();
+    app.showToast("已保存资料", { tone: "success" });
   } catch (error) {
     const status = responseStatus(error);
     switch (libraryErrorCode(error)) {

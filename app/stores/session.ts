@@ -359,6 +359,7 @@ export const useSessionStore = defineStore("session", () => {
       cache.setQueryData(accountQueryKey, null);
       await Promise.allSettled([releaseLibrary, releaseIntegration, clearOfflineAccount(scope)]);
       await router.replace("/login");
+      app.showToast("已退出登录", { tone: "success" });
     } catch {
       logoutError.value = "操作失败，请检查网络和输入后重试。";
     } finally {

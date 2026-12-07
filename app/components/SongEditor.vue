@@ -228,6 +228,7 @@ function applyMetadata({
   if (filled) {
     metadataFilled.value = true;
     lookupStatus.value = null;
+    app.showToast("已填充歌曲资料", { tone: "success" });
   } else {
     lookupStatus.value = { tone: "info", message: "当前字段均已有内容，无需补全。" };
   }
@@ -527,9 +528,11 @@ async function save() {
   if (removeLyrics.value) {
     body.set("removeLyrics", "true");
   }
+  const editing = Boolean(props.song);
   try {
     await saveSong.mutateAsync({ songId: props.song?.id, body });
     emit("saved");
+    app.showToast(editing ? "已保存歌曲" : "已新增歌曲", { tone: "success" });
   } catch (cause) {
     const { field, message } = libraryFormError(cause);
     const metadataField = fields.find(({ name }) => name === field)?.name;

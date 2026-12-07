@@ -19,7 +19,6 @@ const props = defineProps<{
   playbackLoading: boolean;
   offline: boolean;
   cached: boolean;
-  syncing?: boolean;
   downloading: boolean;
   sharing: boolean;
 }>();
@@ -152,7 +151,7 @@ function handleContextMenu(event: MouseEvent) {
       @click="emit('play', song)"
     >
       <span class="relative block w-full overflow-hidden rounded-lg group-disabled:opacity-60">
-        <MusicArtwork :src="coverUrl" :shimmer="syncing" class="w-full" />
+        <MusicArtwork :src="coverUrl" class="w-full" />
         <span
           class="pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-150"
           :class="
@@ -165,7 +164,7 @@ function handleContextMenu(event: MouseEvent) {
           aria-hidden="true"
         >
           <span
-            class="grid place-items-center rounded-full bg-neutral/75 text-neutral-content shadow-sm *:size-1/2"
+            class="grid place-items-center rounded-full bg-neutral/75 text-neutral-content shadow-sm *:size-3/5"
             :class="sizesByLayout[layout].playback"
           >
             <span v-if="playbackLoading && active" class="loading loading-spinner" />
