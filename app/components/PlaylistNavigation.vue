@@ -102,13 +102,13 @@ async function select(id: string) {
       >
         <button
           type="button"
-          class="btn btn-ghost min-w-0 flex-1 justify-start gap-3 border-transparent bg-transparent px-3 font-medium text-current"
+          class="btn btn-ghost h-auto min-w-0 flex-1 justify-start gap-3 border-transparent bg-transparent py-1.5 pr-1 pl-3 font-medium text-current"
           :aria-current="selected === item.id ? 'true' : undefined"
           @click="select(item.id)"
         >
           <MusicArtwork
             :src="item.coverId ? covers[item.coverId] : undefined"
-            class="w-6 shrink-0"
+            class="w-9 shrink-0"
           />
           <span class="flex min-w-0 items-baseline gap-1.5">
             <span class="min-w-0 truncate">{{ item.name }}</span>
