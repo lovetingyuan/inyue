@@ -10,6 +10,7 @@ import {
   mergeSongMetadataCandidates,
   normalizeMetadataKey,
   parseItunesSearchPayload,
+  parseYear,
 } from "~~/shared/song-metadata";
 import type {
   ItunesCountry,
@@ -21,6 +22,7 @@ import type {
 
 const userAgent = "inYue/1.0 (https://inyue.tingyuan.nz)";
 const encoder = new TextEncoder();
+const citationMarkerPattern = /\s*(?:\[citation:[^\]]+\]|【\d+†[^】]*】)/gi;
 
 interface DeepSeekConfig {
   deepseekApiKey?: string;
@@ -28,9 +30,23 @@ interface DeepSeekConfig {
   deepseekModel?: string;
 }
 
+interface StructuredSongMetadata {
+  title: string;
+  artist: string;
+  album: string | null;
+  year: number | null;
+  lyricist: string | null;
+  composer: string | null;
+  description: string | null;
+}
+
 type ItunesRegionFetchResult =
   | { ok: true; items: SongMetadataCandidate[] }
   | { ok: false; blocked: boolean };
+
+function stripCitationMarkers(value: string): string {
+  return value.replace(citationMarkerPattern, "");
+}
 
 function cleanMultilineText(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string") {
@@ -41,6 +57,51 @@ function cleanMultilineText(value: unknown, maxLength: number): string | null {
     return null;
   }
   return normalized.slice(0, maxLength);
+}
+
+function cleanVerifiedText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  return cleanText(stripCitationMarkers(value), maxLength);
+}
+
+function cleanVerifiedMultilineText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  return cleanMultilineText(stripCitationMarkers(value), maxLength);
+}
+
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+  if (!cleaned) {
+    return null;
+  }
+  const candidates = [cleaned];
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const sliced = cleaned.slice(firstBrace, lastBrace + 1);
+    if (sliced !== cleaned) {
+      candidates.push(sliced);
+    }
+  }
+  for (const text of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (isRecord(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try the next JSON extraction candidate.
+    }
+  }
+  return null;
 }
 
 async function fetchItunesRegion(
@@ -425,88 +486,126 @@ function deepSeekEndpoint(baseUrl?: string) {
   return normalized.endsWith("/chat/completions") ? normalized : `${normalized}/chat/completions`;
 }
 
-async function fetchDeepSeekEnrichment(
-  request: SongMetadataEnrichRequest,
+async function requestDeepSeekJson(
   config: DeepSeekConfig,
-): Promise<{ lyricist: string | null; composer: string | null; description: string | null }> {
+  messages: { role: "system" | "user"; content: string }[],
+  withWebSearch: boolean,
+): Promise<{ status: number; parsed: Record<string, unknown> | null }> {
   const apiKey = config.deepseekApiKey?.trim();
   if (!apiKey) {
-    return { lyricist: null, composer: null, description: null };
+    return { status: 0, parsed: null };
+  }
+  const body: Record<string, unknown> = {
+    model: config.deepseekModel?.trim() || "deepseek-chat",
+    temperature: 0.1,
+    max_tokens: 700,
+    messages,
+  };
+  if (withWebSearch) {
+    body.thinking = { type: "disabled" };
+    body.tools = [{ type: "deepseek_web_search" }];
+  } else {
+    body.response_format = { type: "json_object" };
   }
 
+  const response = await fetch(deepSeekEndpoint(config.deepseekBaseUrl), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(withWebSearch ? 20_000 : 12_000),
+  });
+  if (!response.ok) {
+    return { status: response.status, parsed: null };
+  }
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.choices)) {
+    return { status: response.status, parsed: null };
+  }
+  const firstChoice = payload.choices[0];
+  if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) {
+    return { status: response.status, parsed: null };
+  }
+  const rawContent =
+    typeof firstChoice.message.content === "string" ? firstChoice.message.content : "";
+  return { status: response.status, parsed: extractJsonObject(rawContent) };
+}
+
+async function verifyAndEnrichWithDeepSeek(
+  request: SongMetadataEnrichRequest,
+  credits: { lyricist: string | null; composer: string | null },
+  config: DeepSeekConfig,
+): Promise<StructuredSongMetadata | null> {
+  const apiKey = config.deepseekApiKey?.trim();
+  if (!apiKey) {
+    return null;
+  }
+
+  const needMetadata = request.needMetadata !== false;
   const needCredits = request.needCredits !== false;
   const needDescription = request.needDescription !== false;
-  if (!needCredits && !needDescription) {
-    return { lyricist: null, composer: null, description: null };
+  if (!needMetadata && !needCredits && !needDescription) {
+    return null;
   }
 
-  const songSummary = [
-    `歌曲名：${request.title}`,
-    `歌手：${request.artist}`,
-    request.album ? `专辑：${request.album}` : "",
-    request.year ? `发行年份：${request.year}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const structuredInput = {
+    title: request.title,
+    artist: request.artist,
+    album: request.album ?? null,
+    year: request.year ?? null,
+    lyricist: needCredits ? credits.lyricist : null,
+    composer: needCredits ? credits.composer : null,
+  };
 
   const instructions = [
-    "你是严谨的音乐资料助手，只返回严格 JSON 对象，不要包含 Markdown 代码块或多余文字。",
-    'JSON 固定包含字段：{"lyricist": string | null, "composer": string | null, "description": string | null}。',
+    "你是严谨的音乐资料核验助手。你会收到一份 JSON 格式的歌曲结构化信息，请只返回严格 JSON 对象，不要包含 Markdown 代码块、引用标记或多余文字。",
+    '返回固定 JSON 结构：{"title": string, "artist": string, "album": string | null, "year": number | null, "lyricist": string | null, "composer": string | null, "description": string | null}。',
+    "1. 语言规范：仅当字段内容属于繁体中文时，将其转换为对应的简体中文版本；如果字段内容是简体中文、英文、日文（含日文汉字）、韩文或其他语言，必须保持原语言和原字形不变，严禁翻译，严禁将日文汉字转为简体中文。",
+    "2. 联网校验与修正：请联网检索并核实 title、artist、album、year、lyricist、composer 的准确性。如果联网核实确认某字段存在明确错误，请修正为准确值；如果原本正确或无法明确证伪，则保留原值；如果原值为 null 且经核实确知准确值，则补充填写。",
+    "3. year（发行年份）：使用 4 位整数（1000-9999），不确定时填 null。",
     needCredits
-      ? "lyricist（作词）与 composer（作曲）：仅在你有较高把握确知真实创作者时填写，多人用中文顿号「、」分隔；不确定或纯音乐无作词时填 null，严禁猜测编造。"
-      : "lyricist 与 composer 直接返回 null。",
+      ? "4. lyricist（作词）与 composer（作曲）：多人用中文顿号「、」分隔；不确定或纯音乐无作词时填 null，严禁猜测编造。"
+      : "4. lyricist 与 composer 直接返回 null。",
     needDescription
-      ? "description（歌曲介绍）：用简体中文写 1 到 3 句简洁客观的简介（背景、风格或专辑信息，180 字以内），如果不了解这首歌则填 null，不要编造。"
-      : "description 直接返回 null。",
+      ? "5. description（歌曲介绍）：用简体中文写 1 到 3 句简洁客观的简介（背景、风格或专辑信息，180 字以内，不要附带引用编号），不了解则填 null，不要编造。"
+      : "5. description 直接返回 null。",
   ].join("\n");
 
+  const messages: { role: "system" | "user"; content: string }[] = [
+    { role: "system", content: instructions },
+    { role: "user", content: JSON.stringify(structuredInput) },
+  ];
+
   try {
-    const response = await fetch(deepSeekEndpoint(config.deepseekBaseUrl), {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: config.deepseekModel?.trim() || "deepseek-chat",
-        temperature: 0.2,
-        max_tokens: 400,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: instructions },
-          { role: "user", content: songSummary },
-        ],
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) {
-      return { lyricist: null, composer: null, description: null };
+    let result = await requestDeepSeekJson(config, messages, true);
+    if (!result.parsed && (result.status === 400 || result.status === 422)) {
+      result = await requestDeepSeekJson(config, messages, false);
     }
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.choices)) {
-      return { lyricist: null, composer: null, description: null };
-    }
-    const firstChoice = payload.choices[0];
-    if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) {
-      return { lyricist: null, composer: null, description: null };
-    }
-    const rawContent =
-      typeof firstChoice.message.content === "string" ? firstChoice.message.content : "";
-    const jsonText = rawContent
-      .trim()
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/, "");
-    const parsed: unknown = JSON.parse(jsonText);
-    if (!isRecord(parsed)) {
-      return { lyricist: null, composer: null, description: null };
+    const parsed = result.parsed;
+    if (!parsed) {
+      return null;
     }
     return {
-      lyricist: needCredits ? cleanText(parsed.lyricist, 250) : null,
-      composer: needCredits ? cleanText(parsed.composer, 250) : null,
-      description: needDescription ? cleanMultilineText(parsed.description, 4000) : null,
+      title: cleanVerifiedText(parsed.title, 250) ?? request.title,
+      artist: cleanVerifiedText(parsed.artist, 250) ?? request.artist,
+      album: "album" in parsed ? cleanVerifiedText(parsed.album, 250) : (request.album ?? null),
+      year: "year" in parsed ? parseYear(parsed.year) : (request.year ?? null),
+      lyricist: !needCredits
+        ? null
+        : "lyricist" in parsed
+          ? cleanVerifiedText(parsed.lyricist, 250)
+          : credits.lyricist,
+      composer: !needCredits
+        ? null
+        : "composer" in parsed
+          ? cleanVerifiedText(parsed.composer, 250)
+          : credits.composer,
+      description: needDescription ? cleanVerifiedMultilineText(parsed.description, 4000) : null,
     };
   } catch {
-    return { lyricist: null, composer: null, description: null };
+    return null;
   }
 }
 
@@ -514,18 +613,27 @@ export async function enrichSongMetadata(
   request: SongMetadataEnrichRequest,
   config: DeepSeekConfig,
 ): Promise<SongMetadataEnrichResult> {
-  const [lyrics, credits, ai] = await Promise.all([
-    request.needLyrics === false ? Promise.resolve(null) : fetchLrclibLyrics(request),
-    request.needCredits === false
-      ? Promise.resolve({ lyricist: null, composer: null })
-      : fetchMusicBrainzCredits(request),
-    fetchDeepSeekEnrichment(request, config),
-  ]);
+  const needMetadata = request.needMetadata !== false;
+  const needCredits = request.needCredits !== false;
+  const needLyrics = request.needLyrics !== false;
+  const needDescription = request.needDescription !== false;
+  const needAi = needMetadata || needCredits || needDescription;
+
+  const lyricsPromise = needLyrics ? fetchLrclibLyrics(request) : Promise.resolve(null);
+  const credits = needCredits
+    ? await fetchMusicBrainzCredits(request)
+    : { lyricist: null, composer: null };
+  const verified = needAi ? await verifyAndEnrichWithDeepSeek(request, credits, config) : null;
+  const lyrics = await lyricsPromise;
 
   return {
-    lyricist: credits.lyricist ?? ai.lyricist,
-    composer: credits.composer ?? ai.composer,
-    description: ai.description,
+    title: verified?.title ?? request.title,
+    artist: verified?.artist ?? request.artist,
+    album: verified ? verified.album : (request.album ?? null),
+    year: verified ? verified.year : (request.year ?? null),
+    lyricist: verified ? verified.lyricist : credits.lyricist,
+    composer: verified ? verified.composer : credits.composer,
+    description: verified?.description ?? null,
     lyrics,
   };
 }

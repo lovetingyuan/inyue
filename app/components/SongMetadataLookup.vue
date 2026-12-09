@@ -19,6 +19,7 @@ const props = defineProps<{
   title: string;
   artist?: string;
   disabled?: boolean;
+  needMetadata: boolean;
   needCover: boolean;
   needLyrics: boolean;
   needCredits: boolean;
@@ -44,6 +45,14 @@ const applyingId = ref("");
 const results = shallowRef<SongMetadataCandidate[]>([]);
 const coverTypes = ["image/jpeg", "image/png", "image/webp"];
 const canLookup = computed(() => Boolean(props.title.trim()));
+const hasMissingFields = computed(
+  () =>
+    props.needMetadata ||
+    props.needCover ||
+    props.needLyrics ||
+    props.needCredits ||
+    props.needDescription,
+);
 const busy = computed(() => searching.value || Boolean(applyingId.value));
 
 let searchController: AbortController | undefined;
@@ -88,6 +97,10 @@ function onPickerClose() {
 
 async function lookup() {
   if (props.disabled || busy.value || !canLookup.value) {
+    return;
+  }
+  if (!hasMissingFields.value) {
+    emit("status", { tone: "info", message: "当前字段均已有内容，无需补全。" });
     return;
   }
   const term = [props.title.trim(), props.artist?.trim() ?? ""].filter(Boolean).join(" ");
@@ -195,12 +208,25 @@ async function fetchCoverFile(candidate: SongMetadataCandidate, signal: AbortSig
   }
 }
 
+function fallbackEnriched(candidate: SongMetadataCandidate): SongMetadataEnrichResult {
+  return {
+    title: candidate.title,
+    artist: candidate.artist,
+    album: candidate.album,
+    year: candidate.year,
+    lyricist: null,
+    composer: null,
+    description: null,
+    lyrics: null,
+  };
+}
+
 async function fetchEnriched(
   candidate: SongMetadataCandidate,
   signal: AbortSignal,
 ): Promise<SongMetadataEnrichResult> {
-  if (!props.needCredits && !props.needLyrics && !props.needDescription) {
-    return { lyricist: null, composer: null, description: null, lyrics: null };
+  if (!props.needMetadata && !props.needCredits && !props.needLyrics && !props.needDescription) {
+    return fallbackEnriched(candidate);
   }
   try {
     const response = await request<SongMetadataEnrichResult>("/api/songs/metadata/enrich", {
@@ -211,23 +237,17 @@ async function fetchEnriched(
         album: candidate.album,
         year: candidate.year,
         duration: candidate.duration,
+        needMetadata: props.needMetadata,
         needCredits: props.needCredits,
         needLyrics: props.needLyrics,
         needDescription: props.needDescription,
       },
-      timeout: 20_000,
+      timeout: 30_000,
       signal,
     });
-    return (
-      response._data ?? {
-        lyricist: null,
-        composer: null,
-        description: null,
-        lyrics: null,
-      }
-    );
+    return response._data ?? fallbackEnriched(candidate);
   } catch {
-    return { lyricist: null, composer: null, description: null, lyrics: null };
+    return fallbackEnriched(candidate);
   }
 }
 

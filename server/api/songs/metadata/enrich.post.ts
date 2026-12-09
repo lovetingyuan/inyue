@@ -42,6 +42,7 @@ export default defineEventHandler(async (event) => {
       album,
       year,
       duration,
+      needMetadata: body.needMetadata !== false,
       needCredits: body.needCredits !== false,
       needLyrics: body.needLyrics !== false,
       needDescription: body.needDescription !== false,

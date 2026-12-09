@@ -22,12 +22,17 @@ export interface SongMetadataEnrichRequest {
   album?: string | null;
   year?: number | null;
   duration?: number | null;
+  needMetadata?: boolean;
   needCredits?: boolean;
   needLyrics?: boolean;
   needDescription?: boolean;
 }
 
 export interface SongMetadataEnrichResult {
+  title: string;
+  artist: string;
+  album: string | null;
+  year: number | null;
   lyricist: string | null;
   composer: string | null;
   description: string | null;

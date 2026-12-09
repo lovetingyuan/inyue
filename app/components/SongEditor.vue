@@ -71,11 +71,13 @@ const audioNotice = ref("");
 const coverPasteNotice = ref("");
 const lyricsPasteNotice = ref("");
 const lookupStatus = ref<{ tone: "info" | "error"; message: string } | null>(null);
-const fillEmptyOnly = computed(() => Boolean(props.song));
-const lookupNeedCover = computed(() => !fillEmptyOnly.value || !hasCover.value);
-const lookupNeedLyrics = computed(() => !fillEmptyOnly.value || !hasLyrics.value);
-const lookupNeedCredits = computed(() => !fillEmptyOnly.value || !form.lyricist || !form.composer);
-const lookupNeedDescription = computed(() => !fillEmptyOnly.value || !form.description);
+const lookupNeedCover = computed(() => !hasCover.value);
+const lookupNeedLyrics = computed(() => !hasLyrics.value);
+const lookupNeedMetadata = computed(
+  () => !form.title.trim() || !form.artist.trim() || !form.album.trim() || !form.year.trim(),
+);
+const lookupNeedCredits = computed(() => !form.lyricist.trim() || !form.composer.trim());
+const lookupNeedDescription = computed(() => !form.description.trim());
 const coverTypes = ["image/jpeg", "image/png", "image/webp"];
 const coverError = computed(() =>
   oversizedCover.value ? "封面超过 1 MiB，请移除或重新选择。" : fieldErrors.cover,
@@ -186,36 +188,34 @@ function applyMetadata({
   enriched: SongMetadataEnrichResult;
   cover?: File;
 }) {
-  const overwrite = !fillEmptyOnly.value;
   let filled = false;
 
   function assignField(name: keyof typeof form, value: string | null | undefined) {
     const next = value?.trim() ?? "";
-    if (!next) {
+    if (!next || form[name].trim()) {
       return;
     }
-    if (overwrite || !form[name]) {
-      form[name] = next;
-      fieldErrors[name] = "";
-      filled = true;
-    }
+    form[name] = next;
+    fieldErrors[name] = "";
+    filled = true;
   }
 
-  assignField("title", candidate.title);
-  assignField("artist", candidate.artist);
-  assignField("album", candidate.album);
-  assignField("year", candidate.year?.toString());
+  assignField("title", enriched.title);
+  assignField("artist", enriched.artist);
+  assignField("album", enriched.album);
+  assignField("year", enriched.year?.toString());
   assignField("lyricist", enriched.lyricist);
   assignField("composer", enriched.composer);
   assignField("description", enriched.description);
 
-  if (fetchedCover && (overwrite || !hasCover.value)) {
+  if (fetchedCover && !hasCover.value) {
     setCover(fetchedCover);
     filled = true;
   }
 
-  if (enriched.lyrics && (overwrite || !hasLyrics.value) && parseLrc(enriched.lyrics).length) {
-    const safeTitle = candidate.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 60) || "lyrics";
+  if (enriched.lyrics && !hasLyrics.value && parseLrc(enriched.lyrics).length) {
+    const lyricsTitle = (enriched.title || candidate.title).trim();
+    const safeTitle = lyricsTitle.replace(/[\\/:*?"<>|]+/g, "").slice(0, 60) || "lyrics";
     const file = new File([enriched.lyrics], `${safeTitle}.lrc`, {
       type: "text/plain;charset=utf-8",
     });
@@ -230,7 +230,16 @@ function applyMetadata({
     lookupStatus.value = null;
     app.showToast("已填充歌曲资料", { tone: "success" });
   } else {
-    lookupStatus.value = { tone: "info", message: "当前字段均已有内容，无需补全。" };
+    const hasEmpty =
+      lookupNeedMetadata.value ||
+      lookupNeedCredits.value ||
+      lookupNeedDescription.value ||
+      lookupNeedCover.value ||
+      lookupNeedLyrics.value;
+    lookupStatus.value = {
+      tone: "info",
+      message: hasEmpty ? "未找到可补全的缺失资料。" : "当前字段均已有内容，无需补全。",
+    };
   }
 }
 
@@ -897,6 +906,7 @@ defineExpose({ busy });
         :title="form.title"
         :artist="form.artist"
         :disabled="formDisabled || reading || readingLyrics || pastingCover || pastingLyrics"
+        :need-metadata="lookupNeedMetadata"
         :need-cover="lookupNeedCover"
         :need-lyrics="lookupNeedLyrics"
         :need-credits="lookupNeedCredits"
