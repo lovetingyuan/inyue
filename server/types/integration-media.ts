@@ -6,7 +6,7 @@ export interface MediaBucket {
   ): Promise<{ body: ReadableStream; size: number } | null>;
   put(
     key: string,
-    data: Uint8Array,
+    data: Uint8Array | Blob,
     options: { httpMetadata: { contentType: string } },
   ): Promise<{ size: number }>;
   delete(key: string): Promise<void>;

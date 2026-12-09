@@ -20,7 +20,7 @@ export async function withLibraryFiles<T>(
           {
             ...upload,
             id: crypto.randomUUID(),
-            bytes: upload.data.byteLength,
+            bytes: upload.data instanceof Blob ? upload.data.size : upload.data.byteLength,
           },
         ]
       : [],

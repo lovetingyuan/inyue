@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const existing = await ownedPlaylist(db, user.id, id);
   const form = await uploadForm(event);
   const name = formText(form, "name", 250, true) ?? "";
-  const cover = coverUpload(form.get("cover"));
+  const cover = await coverUpload(form.get("cover"));
   const remove = formText(form, "removeCover", 4) === "true";
   const afterPlaylistId = form.has("afterPlaylistId")
     ? (formText(form, "afterPlaylistId", 100) ?? "")

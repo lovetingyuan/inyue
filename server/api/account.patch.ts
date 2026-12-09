@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createError, defineEventHandler, setResponseHeader } from "h3";
 import { requireAccountSession } from "~~/server/utils/account-session";
 import { userProfiles } from "../database/profile-schema";
@@ -14,41 +15,48 @@ export default defineEventHandler(async (event) => {
   const form = await uploadForm(event, avatarMaxBytes + 8 * 1024);
   const account = form.get("accountId");
   if (
-    !account ||
-    account.filename !== undefined ||
+    typeof account !== "string" ||
     [...form.keys()].some((key) => !key || !profileFields.has(key))
   ) {
     throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
   }
-  if (account.data.toString("utf8") !== user.id) {
+  if (account !== user.id) {
     throw createError({ statusCode: 409, statusMessage: "ACCOUNT_CHANGED" });
   }
 
   const nameField = form.get("name");
-  const name = nameField?.data.toString("utf8").trim();
-  if (nameField && (nameField.filename !== undefined || !name || !isProfileName(name))) {
+  const name = typeof nameField === "string" ? nameField.trim() : undefined;
+  if (nameField !== undefined && (name === undefined || !name || !isProfileName(name))) {
     throw createError({ statusCode: 400, statusMessage: "INVALID_PROFILE_NAME" });
   }
 
   const avatar = form.get("avatar");
   const reset = form.get("resetAvatar");
-  if (reset && (avatar || reset.filename !== undefined || reset.data.toString("utf8") !== "true")) {
+  if (reset !== undefined && (avatar !== undefined || reset !== "true")) {
     throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
   }
-  if (avatar && avatar.data.length > avatarMaxBytes) {
-    throw createError({ statusCode: 413, statusMessage: "AVATAR_SIZE" });
+  let avatarBytes: Buffer | undefined;
+  if (avatar !== undefined) {
+    const avatarSize = typeof avatar === "string" ? Buffer.byteLength(avatar) : avatar.size;
+    if (avatarSize > avatarMaxBytes) {
+      throw createError({ statusCode: 413, statusMessage: "AVATAR_SIZE" });
+    }
+    if (typeof avatar === "string" || !avatar.name) {
+      throw createError({ statusCode: 415, statusMessage: "INVALID_AVATAR" });
+    }
+    avatarBytes = Buffer.from(await avatar.arrayBuffer());
+    if (!isAvatarJpeg(avatarBytes)) {
+      throw createError({ statusCode: 415, statusMessage: "INVALID_AVATAR" });
+    }
   }
-  if (avatar && (!avatar.filename || !isAvatarJpeg(avatar.data))) {
-    throw createError({ statusCode: 415, statusMessage: "INVALID_AVATAR" });
-  }
-  if (name === undefined && !avatar && !reset) {
+  if (name === undefined && !avatarBytes && reset === undefined) {
     throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
   }
 
   const changes = {
     ...(name !== undefined && { name }),
-    ...(avatar && { avatar: avatar.data.toString("base64") }),
-    ...(reset && { avatar: null }),
+    ...(avatarBytes && { avatar: avatarBytes.toString("base64") }),
+    ...(reset !== undefined && { avatar: null }),
   };
   const profile = await libraryDatabase(event)
     .insert(userProfiles)

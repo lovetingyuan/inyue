@@ -1,4 +1,4 @@
 export interface LibraryUpload {
-  data: Uint8Array;
+  data: Uint8Array | Blob;
   contentType: string;
 }

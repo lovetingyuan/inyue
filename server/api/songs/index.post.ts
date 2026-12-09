@@ -12,8 +12,8 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, offlineOwnerHeader, user.id);
   const form = await uploadForm(event);
   const metadata = songMetadata(form);
-  const cover = coverUpload(form.get("cover"));
-  const lyrics = lyricsUpload(form.get("lyrics"));
+  const cover = await coverUpload(form.get("cover"));
+  const lyrics = await lyricsUpload(form.get("lyrics"));
   const audio = await audioUpload(form.get("audio"));
   const db = libraryDatabase(event);
   const song = await withLibraryFiles(

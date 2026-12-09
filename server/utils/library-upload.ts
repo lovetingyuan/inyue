@@ -1,4 +1,5 @@
-import { createError, getRequestHeader, readMultipartFormData } from "h3";
+import { Buffer } from "node:buffer";
+import { createError, getRequestHeader, readFormData } from "h3";
 import { decodeLrcBytes, parseLrc } from "../../shared/lrc";
 import {
   audioMaxBytes,
@@ -6,22 +7,29 @@ import {
   lyricsMaxBytes,
   uploadMaxBytes,
 } from "../../shared/library-limits";
-import type { H3Event, MultiPartData } from "h3";
+import type { H3Event } from "h3";
 
 export async function uploadForm(event: H3Event, maxBytes = uploadMaxBytes) {
   const size = Number(getRequestHeader(event, "content-length"));
   if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes) {
     throw createError({ statusCode: 413, statusMessage: "UPLOAD_SIZE" });
   }
-  const parts = await readMultipartFormData(event);
-  if (
-    !parts ||
-    parts.some(({ name }) => !name) ||
-    new Set(parts.map(({ name }) => name)).size !== parts.length
-  ) {
+  const contentType = getRequestHeader(event, "content-type") ?? "";
+  if (!/^multipart\/form-data\b/i.test(contentType)) {
     throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
   }
-  return new Map(parts.map((part) => [part.name, part]));
+  const formData = await readFormData(event).catch(() => null);
+  if (!formData) {
+    throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
+  }
+  const fields = new Map<string, FormDataEntryValue>();
+  for (const [name, value] of formData.entries()) {
+    if (!name || fields.has(name)) {
+      throw createError({ statusCode: 400, statusMessage: "INVALID_FORM" });
+    }
+    fields.set(name, value);
+  }
+  return fields;
 }
 
 export function formText(
@@ -31,7 +39,7 @@ export function formText(
   required = false,
 ) {
   const part = form.get(name);
-  const value = part && !part.filename ? part.data.toString("utf8").trim() : "";
+  const value = typeof part === "string" ? part.trim() : "";
   if ((required && !value) || value.length > length) {
     throw createError({
       statusCode: 400,
@@ -69,32 +77,36 @@ export function detectCoverContentType(data: Uint8Array) {
   return jpeg ? "image/jpeg" : png ? "image/png" : webp ? "image/webp" : null;
 }
 
-export function coverUpload(part?: MultiPartData) {
-  if (!part) {
+export async function coverUpload(part?: FormDataEntryValue) {
+  if (part === undefined) {
     return null;
   }
-  const { data } = part;
-  if (data.length > coverMaxBytes) {
+  const size = typeof part === "string" ? Buffer.byteLength(part) : part.size;
+  if (size > coverMaxBytes) {
     throw createError({ statusCode: 413, statusMessage: "COVER_SIZE" });
   }
-  const contentType = detectCoverContentType(data);
-  if (!part.filename || !contentType) {
+  if (typeof part === "string" || !part.name) {
     throw createError({ statusCode: 415, statusMessage: "UNSUPPORTED_COVER" });
   }
-  return { data, contentType };
+  const header = new Uint8Array(await part.slice(0, 33).arrayBuffer());
+  const contentType = detectCoverContentType(header);
+  if (!contentType) {
+    throw createError({ statusCode: 415, statusMessage: "UNSUPPORTED_COVER" });
+  }
+  return { data: part, contentType };
 }
 
-export async function audioUpload(part?: MultiPartData) {
-  if (!part?.filename || !part.data.length) {
+export async function audioUpload(part?: FormDataEntryValue) {
+  if (part === undefined || typeof part === "string" || !part.name || !part.size) {
     throw createError({ statusCode: 400, statusMessage: "MISSING_AUDIO" });
   }
-  if (part.data.length > audioMaxBytes) {
+  if (part.size > audioMaxBytes) {
     throw createError({ statusCode: 413, statusMessage: "AUDIO_SIZE" });
   }
-  const { parseBuffer } = await import("music-metadata");
-  const { format } = await parseBuffer(part.data, undefined, {
+  const { parseBlob } = await import("music-metadata");
+  const { format } = await parseBlob(part.slice(0, part.size), {
     skipCovers: true,
-    duration: true,
+    skipPostHeaders: true,
   }).catch(() => ({ format: null }));
   if (
     !format ||
@@ -104,20 +116,20 @@ export async function audioUpload(part?: MultiPartData) {
   ) {
     throw createError({ statusCode: 415, statusMessage: "UNSUPPORTED_AUDIO" });
   }
-  return { data: part.data, contentType: "audio/mpeg", duration: format.duration ?? null };
+  return { data: part, contentType: "audio/mpeg", duration: format.duration ?? null };
 }
 
-export function lyricsUpload(part?: MultiPartData) {
-  if (!part) {
+export async function lyricsUpload(part?: FormDataEntryValue) {
+  if (part === undefined) {
     return null;
   }
-  if (!part.filename || !part.data.length) {
+  if (typeof part === "string" || !part.name || !part.size) {
     throw createError({ statusCode: 415, statusMessage: "UNSUPPORTED_LYRICS" });
   }
-  if (part.data.length > lyricsMaxBytes) {
+  if (part.size > lyricsMaxBytes) {
     throw createError({ statusCode: 413, statusMessage: "LYRICS_SIZE" });
   }
-  const text = decodeLrcBytes(part.data);
+  const text = decodeLrcBytes(new Uint8Array(await part.arrayBuffer()));
   if (!text || !parseLrc(text).length) {
     throw createError({ statusCode: 415, statusMessage: "UNSUPPORTED_LYRICS" });
   }

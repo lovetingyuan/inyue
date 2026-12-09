@@ -186,7 +186,15 @@ async function playFirst() {
       <div
         class="mx-4 mt-1 mb-2 flex shrink-0 items-center gap-3 rounded-box bg-linear-to-br from-primary/17 to-base-200/55 p-2 sm:mx-6 sm:gap-4 sm:p-3 md:mt-0"
       >
-        <MusicArtwork :src="playlistCoverUrl" class="w-12 shadow-md sm:w-14 rounded-xl" />
+        <img
+          v-if="!term && !playlist"
+          src="/assets/icon/inyue.svg"
+          width="56"
+          height="56"
+          alt=""
+          class="size-12 shrink-0 rounded-xl shadow-md sm:size-14"
+        />
+        <MusicArtwork v-else :src="playlistCoverUrl" class="w-12 rounded-xl shadow-md sm:w-14" />
         <div class="min-w-0 flex-1">
           <h2
             class="line-clamp-2 wrap-anywhere text-lg leading-tight font-bold tracking-tight sm:text-xl"

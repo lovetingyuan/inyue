@@ -18,9 +18,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "AUDIO_REPLACEMENT_UNSUPPORTED" });
   }
   const metadata = songMetadata(form);
-  const cover = coverUpload(form.get("cover"));
+  const cover = await coverUpload(form.get("cover"));
   const remove = formText(form, "removeCover", 4) === "true";
-  const lyrics = lyricsUpload(form.get("lyrics"));
+  const lyrics = await lyricsUpload(form.get("lyrics"));
   const removeLyrics = formText(form, "removeLyrics", 4) === "true";
   const song = await withLibraryFiles(
     event,
