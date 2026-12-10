@@ -30,7 +30,7 @@ const sizesByLayout = {
 };
 
 const emit = defineEmits<{
-  play: [SongListItem];
+  play: [song: SongListItem, sourceCover?: HTMLElement];
   details: [SongListItem];
   edit: [SongListItem];
   playlists: [SongListItem];
@@ -122,6 +122,14 @@ function handleContextMenu(event: MouseEvent) {
     event.preventDefault();
   }
 }
+
+function handlePlay(event: MouseEvent) {
+  const cover =
+    event.currentTarget instanceof Element
+      ? event.currentTarget.querySelector<HTMLElement>("[data-song-cover]")
+      : null;
+  emit("play", props.song, cover ?? undefined);
+}
 </script>
 
 <template>
@@ -148,10 +156,10 @@ function handleContextMenu(event: MouseEvent) {
       :aria-current="active ? 'true' : undefined"
       :disabled="disabled"
       :aria-description="ariaDescription"
-      @click="emit('play', song)"
+      @click="handlePlay"
     >
       <span class="relative block w-full overflow-hidden rounded-lg group-disabled:opacity-60">
-        <MusicArtwork :src="coverUrl" class="w-full" />
+        <MusicArtwork data-song-cover :src="coverUrl" class="w-full" />
         <span
           class="pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-150"
           :class="

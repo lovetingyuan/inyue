@@ -218,6 +218,8 @@ async function selectMode(nextMode: PlaybackMode) {
 <template>
   <footer
     v-if="track || error || refreshingQueue"
+    data-vt-route-player
+    data-vt-song-play-player
     class="@container/player relative shrink-0 bg-base-100"
   >
     <div
@@ -259,6 +261,7 @@ async function selectMode(nextMode: PlaybackMode) {
         >
           <MusicArtwork
             eager
+            data-vt-song-play-target
             :src="coverUrl"
             class="w-11"
             :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'cover')"

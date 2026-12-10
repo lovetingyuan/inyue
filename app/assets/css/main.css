@@ -423,7 +423,7 @@ body {
 }
 
 html[data-vt-now-playing] {
-  --vt-now-playing-duration: 380ms;
+  --vt-now-playing-duration: 540ms;
   --vt-now-playing-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --vt-panel-edge-opacity: 1;
 }
@@ -436,7 +436,7 @@ html[data-vt-now-playing] {
 
 @media (pointer: coarse) {
   html[data-vt-now-playing] {
-    --vt-now-playing-duration: 340ms;
+    --vt-now-playing-duration: 480ms;
   }
 }
 
@@ -502,6 +502,362 @@ html[data-vt-now-playing]::view-transition-new(now-playing-title) {
   block-size: 100%;
   inline-size: auto;
   inset-inline-start: 0;
+}
+
+@keyframes song-play-player-in {
+  from {
+    translate: 0 100%;
+    opacity: 0;
+  }
+}
+
+html[data-vt-song-play] {
+  --vt-song-play-duration: 540ms;
+  --vt-song-play-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (pointer: coarse) {
+  html[data-vt-song-play] {
+    --vt-song-play-duration: 480ms;
+  }
+}
+
+html[data-vt-song-play="capturing"] [data-vt-song-play-source] {
+  view-transition-name: song-play-cover;
+}
+
+html[data-vt-song-play="animating"] [data-vt-song-play-target] {
+  view-transition-name: song-play-cover;
+}
+
+html[data-vt-song-play-reveal-player] [data-vt-song-play-player] {
+  view-transition-name: song-play-player;
+}
+
+html[data-vt-song-play]::view-transition-old(root),
+html[data-vt-song-play]::view-transition-new(root) {
+  animation-duration: var(--vt-song-play-duration);
+  animation-timing-function: ease-out;
+}
+
+html[data-vt-song-play]::view-transition-group(song-play-player) {
+  z-index: 1;
+  animation-duration: var(--vt-song-play-duration);
+  animation-timing-function: var(--vt-song-play-ease);
+}
+
+html[data-vt-song-play]::view-transition-new(song-play-player):only-child {
+  animation: song-play-player-in var(--vt-song-play-duration) var(--vt-song-play-ease) both;
+}
+
+html[data-vt-song-play]::view-transition-group(song-play-cover) {
+  z-index: 2;
+  animation-duration: var(--vt-song-play-duration);
+  animation-timing-function: var(--vt-song-play-ease);
+}
+
+html[data-vt-song-play]::view-transition-old(song-play-cover),
+html[data-vt-song-play]::view-transition-new(song-play-cover) {
+  block-size: 100%;
+  inline-size: 100%;
+  animation-duration: var(--vt-song-play-duration);
+  animation-timing-function: var(--vt-song-play-ease);
+}
+
+@keyframes route-slide-in-right {
+  from {
+    transform: translateX(var(--vt-route-shift-in));
+    opacity: 0;
+  }
+}
+
+@keyframes route-slide-out-left {
+  to {
+    transform: translateX(calc(-1 * var(--vt-route-shift-out)));
+    opacity: 0;
+  }
+}
+
+@keyframes route-slide-in-left {
+  from {
+    transform: translateX(calc(-1 * var(--vt-route-shift-out)));
+    opacity: 0;
+  }
+}
+
+@keyframes route-slide-out-right {
+  to {
+    transform: translateX(var(--vt-route-shift-in));
+    opacity: 0;
+  }
+}
+
+@keyframes route-fade-in {
+  from {
+    transform: translateY(0.375rem);
+    opacity: 0;
+  }
+}
+
+@keyframes route-fade-in-plain {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes route-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes route-drawer-out {
+  to {
+    transform: translateX(-12%);
+    opacity: 0;
+  }
+}
+
+html[data-vt-route] {
+  --vt-route-duration: 360ms;
+  --vt-route-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vt-route-shift-in: 24%;
+  --vt-route-shift-out: 10%;
+}
+
+@media (width >= 48rem) {
+  html[data-vt-route] {
+    --vt-route-duration: 320ms;
+    --vt-route-shift-in: 1.75rem;
+    --vt-route-shift-out: 1rem;
+  }
+}
+
+html[data-vt-route] [data-vt-route-toast] {
+  view-transition-name: route-toast;
+}
+
+html[data-vt-route="scoped"] [data-vt-route-content] {
+  view-transition-name: route-content;
+  background-color: var(--color-base-100);
+}
+
+html[data-vt-route="scoped"] [data-vt-route-player] {
+  view-transition-name: route-player;
+}
+
+html[data-vt-route="scoped"] [data-vt-route-account] {
+  view-transition-name: route-account;
+}
+
+html[data-vt-route="scoped"] [data-vt-route-account-header] {
+  view-transition-name: route-account-header;
+}
+
+html[data-vt-route="scoped"] [data-vt-route-drawer] {
+  view-transition-name: route-drawer;
+}
+
+@media (width >= 48rem) {
+  html[data-vt-route="scoped"] [data-vt-route-sidebar] {
+    view-transition-name: route-sidebar;
+  }
+}
+
+@media (width < 48rem) {
+  html[data-vt-route-hide-drawer] [data-vt-route-drawer-target],
+  html[data-vt-route-hide-drawer] [data-vt-route-drawer-target] > :not(.drawer-overlay) {
+    transition: none !important;
+  }
+
+  html[data-vt-route-hide-drawer] [data-vt-route-drawer-target] {
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-vt-route="scoped"]::view-transition-old(root) {
+    animation: none;
+    opacity: 0;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-new(root) {
+    animation: none;
+  }
+
+  html[data-vt-route="root"]::view-transition-group(root) {
+    animation-duration: var(--vt-route-duration);
+    animation-timing-function: var(--vt-route-ease);
+  }
+
+  html[data-vt-route="root"]::view-transition-old(root) {
+    animation: route-fade-out calc(var(--vt-route-duration) * 0.8) ease-out both;
+    mix-blend-mode: normal;
+  }
+
+  html[data-vt-route="root"]::view-transition-new(root) {
+    animation: route-fade-in-plain var(--vt-route-duration) var(--vt-route-ease) both;
+    mix-blend-mode: normal;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-content),
+  html[data-vt-route="scoped"]::view-transition-group(route-account) {
+    z-index: 1;
+    overflow: clip;
+    animation-duration: var(--vt-route-duration);
+    animation-timing-function: var(--vt-route-ease);
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-account-header) {
+    z-index: 2;
+    animation-duration: var(--vt-route-duration);
+    animation-timing-function: var(--vt-route-ease);
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-account-header) {
+    animation: none;
+    opacity: 0;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-new(route-account-header) {
+    animation: none;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-account),
+  html[data-vt-route="scoped"]::view-transition-new(route-account) {
+    block-size: auto;
+    inline-size: 100%;
+    mix-blend-mode: normal;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-content),
+  html[data-vt-route="scoped"]::view-transition-new(route-content) {
+    mix-blend-mode: normal;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-sidebar) {
+    z-index: 15;
+    animation-duration: 220ms;
+    animation-timing-function: ease-out;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-sidebar),
+  html[data-vt-route="scoped"]::view-transition-new(route-sidebar) {
+    animation-duration: 220ms;
+    animation-timing-function: ease-out;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-player),
+  html[data-vt-route]::view-transition-group(route-toast) {
+    animation: none;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-player) {
+    z-index: 20;
+  }
+
+  html[data-vt-route]::view-transition-group(route-toast) {
+    z-index: 40;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-player),
+  html[data-vt-route]::view-transition-old(route-toast) {
+    animation: none;
+    opacity: 0;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-new(route-player),
+  html[data-vt-route]::view-transition-new(route-toast) {
+    animation: none;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-group(route-drawer) {
+    z-index: 30;
+    animation: none;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-old(route-drawer) {
+    animation: route-drawer-out 260ms var(--vt-route-ease) both;
+    mix-blend-mode: normal;
+  }
+
+  html[data-vt-route="scoped"]::view-transition-new(route-drawer) {
+    animation: none;
+    opacity: 0;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-forward
+    )::view-transition-old(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-forward
+    )::view-transition-old(route-account) {
+    z-index: 1;
+    animation: route-slide-out-left calc(var(--vt-route-duration) * 0.85) ease-out both;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-forward
+    )::view-transition-new(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-forward
+    )::view-transition-new(route-account) {
+    z-index: 2;
+    animation: route-slide-in-right var(--vt-route-duration) var(--vt-route-ease) both;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-back
+    )::view-transition-old(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-back
+    )::view-transition-old(route-account) {
+    z-index: 2;
+    animation: route-slide-out-right var(--vt-route-duration) var(--vt-route-ease) both;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-back
+    )::view-transition-new(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-back
+    )::view-transition-new(route-account) {
+    z-index: 1;
+    animation: route-slide-in-left var(--vt-route-duration) var(--vt-route-ease) both;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-fade
+    )::view-transition-old(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-fade
+    )::view-transition-old(route-account) {
+    animation: route-fade-out calc(var(--vt-route-duration) * 0.7) ease-out both;
+  }
+
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-fade
+    )::view-transition-new(route-content),
+  html[data-vt-route="scoped"]:active-view-transition-type(
+      route-fade
+    )::view-transition-new(route-account) {
+    animation: route-fade-in var(--vt-route-duration) var(--vt-route-ease) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-vt-now-playing]::view-transition-group(*),
+  html[data-vt-now-playing]::view-transition-old(*),
+  html[data-vt-now-playing]::view-transition-new(*),
+  html[data-vt-song-play]::view-transition-group(*),
+  html[data-vt-song-play]::view-transition-old(*),
+  html[data-vt-song-play]::view-transition-new(*),
+  html[data-vt-route]::view-transition-group(*),
+  html[data-vt-route]::view-transition-old(*),
+  html[data-vt-route]::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @layer utilities {

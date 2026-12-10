@@ -2,17 +2,22 @@
 import { libraryError } from "~/utils/library-error";
 import { linkifyText } from "~/utils/linkify-text";
 import { useAppStore } from "~/stores/app";
-import { useCoverQuery, useSongDetailsState } from "~/composables/useLibraryQueries";
+import {
+  useCoverQuery,
+  usePlaylistState,
+  useSongDetailsState,
+} from "~/composables/useLibraryQueries";
 import MusicArtwork from "~/components/MusicArtwork.vue";
-import { computed } from "vue";
+import { computed, useId } from "vue";
 import { FileText, X } from "@lucide/vue";
 import type { SongDetailsPreview } from "~~/shared/types/library";
 
 const props = defineProps<{ initialSong: SongDetailsPreview; initialCoverUrl?: string }>();
 const { data: details, error: queryError, asyncStatus } = useSongDetailsState();
-const loading = computed(() => !details.value && asyncStatus.value === "loading");
+const { playlists, allCount } = usePlaylistState();
 const song = computed(() => details.value ?? props.initialSong);
 const app = useAppStore();
+const playlistsHeadingId = useId();
 const covers = useCoverQuery(() => (song.value.coverId ? [song.value.coverId] : []));
 const coverUrl = computed(() => {
   const id = song.value.coverId;
@@ -45,10 +50,31 @@ const credits = computed(() => {
     ...(composer ? [{ label: "作曲", value: composer }] : []),
   ];
 });
+const songPlaylists = computed(() => {
+  const ids = song.value.playlistIds;
+  if (!ids) {
+    return [];
+  }
+  if (!ids.length) {
+    return [{ id: "default", name: "默认歌单" }];
+  }
+  const idSet = new Set(ids);
+  const matched = playlists.value.filter((item) => idSet.has(item.id));
+  if (matched.length) {
+    return matched.map(({ id, name }) => ({ id, name }));
+  }
+  return allCount.value !== undefined ? [{ id: "default", name: "默认歌单" }] : [];
+});
 const descriptionSegments = computed(() => {
   const description = song.value.description;
   return description?.trim() ? linkifyText(description) : [];
 });
+const hasDetails = computed(() =>
+  Boolean(credits.value.length || songPlaylists.value.length || descriptionSegments.value.length),
+);
+const loading = computed(
+  () => !details.value && !hasDetails.value && asyncStatus.value === "loading",
+);
 const emit = defineEmits<{ close: [] }>();
 </script>
 
@@ -93,7 +119,7 @@ const emit = defineEmits<{ close: [] }>();
         <span class="sr-only">正在加载歌曲详情…</span>
       </div>
       <div
-        v-else-if="!error && !credits.length && !descriptionSegments.length"
+        v-else-if="!error && !hasDetails"
         class="flex flex-col items-center justify-center gap-2.5 px-4 py-12 text-sm text-base-content/60 sm:px-6"
       >
         <FileText class="size-8 shrink-0 opacity-50" :stroke-width="1.5" aria-hidden="true" />
@@ -101,7 +127,7 @@ const emit = defineEmits<{ close: [] }>();
       </div>
     </div>
     <div
-      v-if="credits.length || descriptionSegments.length"
+      v-if="hasDetails"
       class="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6"
     >
       <dl v-if="credits.length" class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
@@ -131,6 +157,28 @@ const emit = defineEmits<{ close: [] }>();
             <template v-else>{{ segment.text }}</template>
           </template>
         </p>
+      </section>
+      <section
+        v-if="songPlaylists.length"
+        :aria-labelledby="playlistsHeadingId"
+        class="flex items-start gap-2.5"
+      >
+        <h3
+          :id="playlistsHeadingId"
+          class="shrink-0 text-xs/6 font-semibold text-base-content/65"
+        >
+          所属歌单
+        </h3>
+        <ul class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <li
+            v-for="item in songPlaylists"
+            :key="item.id"
+            class="badge badge-soft max-w-full rounded-full text-xs font-medium"
+            :title="item.name"
+          >
+            <span class="min-w-0 truncate">{{ item.name }}</span>
+          </li>
+        </ul>
       </section>
     </div>
     <p v-if="error" class="shrink-0 px-4 py-4 text-sm text-error sm:px-6" role="alert">

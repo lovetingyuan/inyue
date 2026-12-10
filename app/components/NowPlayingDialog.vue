@@ -26,6 +26,7 @@ import {
   canStartNowPlayingTransition,
   getNowPlayingTransitionStyle,
 } from "~/utils/now-playing-transition";
+import { cancelSongPlayTransition } from "~/utils/song-play-transition";
 import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
 import type { PlaybackMode } from "~~/shared/types/library";
 import { parseLrc } from "~~/shared/lrc";
@@ -184,6 +185,7 @@ async function open() {
     return;
   }
 
+  cancelSongPlayTransition();
   vtActive.value = true;
   document.documentElement.dataset.vtNowPlaying = "";
   transitionState.value = { target: "player", includeCover: true };
@@ -223,6 +225,7 @@ async function requestClose() {
   }
 
   const includeCover = !showLyrics.value && !flipping.value;
+  cancelSongPlayTransition();
   cancelUnmount();
   vtActive.value = true;
   document.documentElement.dataset.vtNowPlaying = "";

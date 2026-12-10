@@ -56,6 +56,7 @@ function handleAction() {
   <div
     v-if="app.toast"
     ref="container"
+    data-vt-route-toast
     popover="manual"
     class="toast toast-top toast-center pointer-events-none top-[calc(1rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] z-50 m-0 border-0 bg-transparent p-0 select-none"
   >

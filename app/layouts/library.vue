@@ -189,7 +189,7 @@ if (native.value) {
       tabindex="-1"
       aria-hidden="true"
     />
-    <div class="drawer-content flex min-h-0 flex-col" :inert="drawerOpen">
+    <div data-vt-route-content class="drawer-content flex min-h-0 flex-col" :inert="drawerOpen">
       <header
         v-if="showMobileHeader"
         class="relative flex shrink-0 items-center px-3 py-2 md:hidden"
@@ -273,6 +273,7 @@ if (native.value) {
     </div>
     <div
       ref="drawerSide"
+      data-vt-route-drawer-target
       class="drawer-side motion-safe:transition-opacity md:h-full"
       :inert="!desktop && !drawerOpen"
     >
@@ -285,6 +286,7 @@ if (native.value) {
       <aside
         id="music-sidebar"
         ref="drawerAside"
+        data-vt-route-sidebar
         class="flex h-full w-[min(18rem,85vw)] flex-col border-r border-base-300 bg-base-200 max-md:pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] max-md:pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom))] max-md:pl-[var(--safe-area-inset-left,env(safe-area-inset-left))] md:w-56 lg:w-64"
         :role="drawerOpen ? 'dialog' : undefined"
         :aria-modal="drawerOpen ? true : undefined"

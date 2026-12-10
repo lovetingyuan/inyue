@@ -27,7 +27,7 @@ const showOfflineFallback = computed(
     <div class="grid content-center justify-items-center px-5 py-8">
       <div class="card w-full max-w-sm">
         <div class="card-body gap-4 p-2 sm:p-4">
-          <header class="mb-4 flex items-center gap-3">
+          <header data-vt-route-account-header class="mb-4 flex items-center gap-3">
             <img src="/assets/icon/inyue.svg" width="44" height="44" class="shrink-0" alt="" />
             <h1 class="text-3xl font-bold tracking-tight">
               inYue <small v-if="isDev" class="text-xs font-medium text-base-content/65">dev</small>
@@ -39,7 +39,7 @@ const showOfflineFallback = computed(
           <NuxtLink v-if="app.offline && session.account" to="/" class="btn btn-primary"
             >打开离线曲库</NuxtLink
           >
-          <div v-show="!showOfflineFallback" class="grid gap-4">
+          <div v-show="!showOfflineFallback" data-vt-route-account class="grid gap-4">
             <slot />
             <p v-if="!app.offline && session.accountError" class="alert alert-error" role="alert">
               {{ session.accountError }}

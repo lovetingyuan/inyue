@@ -47,7 +47,8 @@ export type SongDetailsPreview = Pick<
   Song,
   "id" | "title" | "artist" | "album" | "year" | "coverId"
 > &
-  Partial<Pick<Song, "lyricist" | "composer" | "description">>;
+  Partial<Pick<Song, "lyricist" | "composer" | "description">> &
+  Partial<Pick<SongListItem, "playlistIds">>;
 
 export interface AccountProfile {
   id: string;

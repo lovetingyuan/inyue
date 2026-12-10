@@ -5,9 +5,10 @@ import { showMusicDialog } from "~/utils/music-dialog";
 import { useCoverQuery } from "~/composables/useLibraryQueries";
 import PlayingBars from "~/components/PlayingBars.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
-import { ref, useTemplateRef, watch } from "vue";
+import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useResizeObserver, useScroll } from "@vueuse/core";
 import { X } from "@lucide/vue";
+import { cancelSongPlayTransition, startSongPlayTransition } from "~/utils/song-play-transition";
 import type { Track } from "~~/shared/types/library";
 
 defineOptions({ name: "PlaybackQueueDialog" });
@@ -20,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const player = usePlayerStore();
 const selecting = ref(false);
+const vtActive = ref(false);
 
 const dialog = useTemplateRef("dialog");
 const list = useTemplateRef("list");
@@ -69,18 +71,65 @@ useResizeObserver(list, () => {
   measure();
 });
 
+function findTrackCover(trackId: string) {
+  const items = list.value?.querySelectorAll<HTMLLIElement>("[data-queue-track]");
+  if (!items) {
+    return undefined;
+  }
+  for (const item of items) {
+    if (item.dataset.queueTrack === trackId) {
+      return item.querySelector<HTMLElement>("[data-song-cover]") ?? undefined;
+    }
+  }
+  return undefined;
+}
+
 async function play(trackId: string) {
-  if (selecting.value) {
+  if (selecting.value || vtActive.value) {
     return;
   }
   selecting.value = true;
   try {
     await player.playQueuedTrack(trackId);
-    dialog.value?.close();
+    if (!dialog.value?.open) {
+      return;
+    }
+    const sourceCover = player.current?.id === trackId ? findTrackCover(trackId) : undefined;
+    if (sourceCover) {
+      vtActive.value = true;
+      await nextTick();
+      if (!dialog.value?.open) {
+        vtActive.value = false;
+        return;
+      }
+      await startSongPlayTransition(
+        sourceCover,
+        async () => {
+          open.value = false;
+          dialog.value?.close();
+          await nextTick();
+        },
+        {
+          revealPlayer: false,
+          onFinished: () => {
+            vtActive.value = false;
+          },
+        },
+      );
+    } else {
+      dialog.value.close();
+    }
   } finally {
     selecting.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  if (vtActive.value) {
+    cancelSongPlayTransition();
+    vtActive.value = false;
+  }
+});
 
 function handleClose() {
   open.value = false;
@@ -103,7 +152,8 @@ defineExpose({
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="queue-title"
     data-playback-shortcuts
-    @cancel="selecting && $event.preventDefault()"
+    :data-vt-active="vtActive ? '' : undefined"
+    @cancel="(selecting || vtActive) && $event.preventDefault()"
     @close="handleClose"
   >
     <div
@@ -135,6 +185,7 @@ defineExpose({
             <li
               v-for="item in queue"
               :key="item.id"
+              :data-queue-track="item.id"
               :data-current-track="item.id === currentTrackId ? '' : undefined"
               class="min-w-0"
             >
@@ -146,6 +197,7 @@ defineExpose({
                 :action="() => play(item.id)"
               >
                 <MusicArtwork
+                  data-song-cover
                   :src="item.coverId ? covers[item.coverId] : item.coverUrl"
                   class="w-9"
                 />

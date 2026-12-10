@@ -3,6 +3,7 @@ import AsyncButton from "~/components/AsyncButton.vue";
 import { formatMusicTime } from "~/utils/format-music-time";
 import { libraryError } from "~/utils/library-error";
 import { resolveSkeletonCount } from "~/utils/song-count-cache";
+import { startSongPlayTransition } from "~/utils/song-play-transition";
 import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
@@ -17,7 +18,7 @@ import MusicArtwork from "~/components/MusicArtwork.vue";
 import LibraryPlayer from "~/components/LibraryPlayer.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
 import PullToRefresh from "~/components/PullToRefresh.vue";
-import { computed, onScopeDispose, ref, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, watchEffect } from "vue";
 import { useAsyncState } from "@vueuse/core";
 import { useRouter } from "#app";
 import { Check, CircleAlert, Music, Play, Search } from "@lucide/vue";
@@ -161,8 +162,22 @@ onScopeDispose(() => {
   library.searching = false;
 });
 
-function play(song: SongSummary) {
-  return playFromLibrary(song, song.coverId ? (coverUrls.value[song.coverId] ?? null) : null);
+async function play(song: SongSummary, sourceCover?: HTMLElement) {
+  const coverUrl = song.coverId ? (coverUrls.value[song.coverId] ?? null) : null;
+  let playPromise: Promise<void> | undefined;
+  await startSongPlayTransition(sourceCover, async () => {
+    playPromise = playFromLibrary(song, coverUrl);
+    await nextTick();
+  });
+  return playPromise;
+}
+
+function playFromList(song: SongSummary, event: MouseEvent) {
+  const cover =
+    event.currentTarget instanceof Element
+      ? event.currentTarget.querySelector<HTMLElement>("[data-song-cover]")
+      : null;
+  return play(song, cover ?? undefined);
 }
 
 async function playFirst() {
@@ -344,7 +359,7 @@ async function playFirst() {
               :cached="Boolean(offlineAudio?.has(song.id))"
               :downloading="isDownloading(song.id)"
               :sharing="isSharing(song.id)"
-              @play="play($event)"
+              @play="(song, cover) => play(song, cover)"
               @details="songManagement?.open($event)"
               @edit="songManagement?.openEdit($event)"
               @playlists="songManagement?.openPlaylists($event)"
@@ -377,7 +392,7 @@ async function playFirst() {
                         .filter(Boolean)
                         .join('，') || undefined
                 "
-                @click="play(song)"
+                @click="playFromList(song, $event)"
               >
                 <span
                   class="pointer-events-none absolute left-2 z-10 grid size-10 shrink-0 place-items-center rounded-[18%] text-center text-xs tabular-nums sm:relative sm:left-auto sm:size-auto sm:w-6"
@@ -408,6 +423,7 @@ async function playFirst() {
                   /></template>
                 </span>
                 <MusicArtwork
+                  data-song-cover
                   :src="song.coverId ? coverUrls[song.coverId] : undefined"
                   class="w-10"
                 />
