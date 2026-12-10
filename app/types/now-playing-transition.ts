@@ -2,6 +2,8 @@ export type NowPlayingTransitionTarget = "none" | "player" | "dialog";
 
 export type NowPlayingTransitionSlot =
   | "panel"
+  | "playerContent"
+  | "dialogContent"
   | "cover"
   | "title"
   | "progress"

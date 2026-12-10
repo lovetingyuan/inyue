@@ -7,6 +7,8 @@ import type {
 
 const transitionNames: Record<NowPlayingTransitionSlot, string> = {
   panel: "now-playing-panel",
+  playerContent: "now-playing-player-content",
+  dialogContent: "now-playing-dialog-content",
   cover: "now-playing-cover",
   title: "now-playing-title",
   progress: "now-playing-progress",

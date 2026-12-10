@@ -408,30 +408,91 @@ body {
   animation-play-state: paused;
 }
 
-@keyframes now-playing-panel-in {
+@keyframes now-playing-panel-open-mobile {
   from {
-    translate: 0 100%;
-    opacity: var(--vt-panel-edge-opacity, 1);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-md);
+  }
+
+  to {
+    border-radius: 0;
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
-@keyframes now-playing-panel-out {
+@keyframes now-playing-panel-close-mobile {
+  from {
+    border-radius: 0;
+    box-shadow: 0 0 0 0 transparent;
+  }
+
   to {
-    translate: 0 100%;
-    opacity: var(--vt-panel-edge-opacity, 1);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+@keyframes now-playing-panel-open-desktop {
+  from {
+    box-shadow: var(--shadow-md);
+  }
+
+  to {
+    box-shadow: var(--shadow-2xl);
+  }
+}
+
+@keyframes now-playing-panel-close-desktop {
+  from {
+    box-shadow: var(--shadow-2xl);
+  }
+
+  to {
+    box-shadow: var(--shadow-md);
+  }
+}
+
+@keyframes now-playing-content-out {
+  0% {
+    opacity: 1;
+  }
+
+  28%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes now-playing-dialog-content-in {
+  0%,
+  32% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes now-playing-player-content-in {
+  0%,
+  45% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
   }
 }
 
 html[data-vt-now-playing] {
   --vt-now-playing-duration: 540ms;
   --vt-now-playing-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --vt-panel-edge-opacity: 1;
 }
 
-@media (width >= 40rem) {
-  html[data-vt-now-playing] {
-    --vt-panel-edge-opacity: 0;
-  }
+html[data-vt-now-playing] [data-vt-now-playing-surface] {
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 @media (pointer: coarse) {
@@ -452,12 +513,61 @@ html[data-vt-now-playing]::view-transition-group(now-playing-panel) {
   animation-timing-function: var(--vt-now-playing-ease);
 }
 
-html[data-vt-now-playing]::view-transition-new(now-playing-panel):only-child {
-  animation: now-playing-panel-in var(--vt-now-playing-duration) var(--vt-now-playing-ease) both;
+html[data-vt-now-playing]::view-transition-image-pair(now-playing-panel) {
+  overflow: clip;
+  border-radius: var(--radius-box);
 }
 
-html[data-vt-now-playing]::view-transition-old(now-playing-panel):only-child {
-  animation: now-playing-panel-out var(--vt-now-playing-duration) var(--vt-now-playing-ease) both;
+html[data-vt-now-playing="open"]::view-transition-image-pair(now-playing-panel) {
+  animation: now-playing-panel-open-mobile var(--vt-now-playing-duration) var(--vt-now-playing-ease)
+    both;
+}
+
+html[data-vt-now-playing="close"]::view-transition-image-pair(now-playing-panel) {
+  animation: now-playing-panel-close-mobile var(--vt-now-playing-duration)
+    var(--vt-now-playing-ease) both;
+}
+
+@media (width >= 40rem) {
+  html[data-vt-now-playing="open"]::view-transition-image-pair(now-playing-panel) {
+    animation: now-playing-panel-open-desktop var(--vt-now-playing-duration)
+      var(--vt-now-playing-ease) both;
+  }
+
+  html[data-vt-now-playing="close"]::view-transition-image-pair(now-playing-panel) {
+    animation: now-playing-panel-close-desktop var(--vt-now-playing-duration)
+      var(--vt-now-playing-ease) both;
+  }
+}
+
+html[data-vt-now-playing]::view-transition-old(now-playing-panel),
+html[data-vt-now-playing]::view-transition-new(now-playing-panel) {
+  inline-size: 100%;
+  block-size: 100%;
+  animation-duration: var(--vt-now-playing-duration);
+  animation-timing-function: var(--vt-now-playing-ease);
+}
+
+html[data-vt-now-playing]::view-transition-group(now-playing-player-content),
+html[data-vt-now-playing]::view-transition-group(now-playing-dialog-content) {
+  z-index: 2;
+  animation-duration: var(--vt-now-playing-duration);
+  animation-timing-function: var(--vt-now-playing-ease);
+}
+
+html[data-vt-now-playing]::view-transition-old(now-playing-player-content):only-child,
+html[data-vt-now-playing]::view-transition-old(now-playing-dialog-content):only-child {
+  animation: now-playing-content-out var(--vt-now-playing-duration) ease-out both;
+}
+
+html[data-vt-now-playing]::view-transition-new(now-playing-dialog-content):only-child {
+  animation: now-playing-dialog-content-in var(--vt-now-playing-duration) var(--vt-now-playing-ease)
+    both;
+}
+
+html[data-vt-now-playing]::view-transition-new(now-playing-player-content):only-child {
+  animation: now-playing-player-content-in var(--vt-now-playing-duration) var(--vt-now-playing-ease)
+    both;
 }
 
 html[data-vt-now-playing]::view-transition-group(now-playing-cover),
@@ -468,7 +578,7 @@ html[data-vt-now-playing]::view-transition-group(now-playing-duration),
 html[data-vt-now-playing]::view-transition-group(now-playing-prev),
 html[data-vt-now-playing]::view-transition-group(now-playing-play),
 html[data-vt-now-playing]::view-transition-group(now-playing-next) {
-  z-index: 2;
+  z-index: 3;
   animation-duration: var(--vt-now-playing-duration);
   animation-timing-function: var(--vt-now-playing-ease);
 }
@@ -848,6 +958,7 @@ html[data-vt-route="scoped"] [data-vt-route-drawer] {
 
 @media (prefers-reduced-motion: reduce) {
   html[data-vt-now-playing]::view-transition-group(*),
+  html[data-vt-now-playing]::view-transition-image-pair(*),
   html[data-vt-now-playing]::view-transition-old(*),
   html[data-vt-now-playing]::view-transition-new(*),
   html[data-vt-song-play]::view-transition-group(*),
