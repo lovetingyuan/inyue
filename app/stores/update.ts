@@ -10,6 +10,22 @@ import { useAppStore } from "~/stores/app";
 import type { NativeAppUpdateState } from "~/types/native-app-update";
 
 const checkCooldownMs = 30 * 60_000;
+const directProbeTimeoutMs = 5_000;
+const fallbackApkApiPath = "/api/app-release/apk";
+
+async function canReachDirectApk(url: string): Promise<boolean> {
+  try {
+    await fetch(url, {
+      method: "HEAD",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: AbortSignal.timeout(directProbeTimeoutMs),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const idleDownloadState: NativeAppUpdateState = {
   status: "idle",
@@ -22,7 +38,7 @@ const idleDownloadState: NativeAppUpdateState = {
 export const useUpdateStore = defineStore("update", () => {
   const config = useRuntimeConfig().public;
   const app = useAppStore();
-  const { request } = useMusicApi();
+  const { apiOrigin, request } = useMusicApi();
 
   const currentVersion = ref(normalizeVersion(config.appVersion));
   const latestRelease = shallowRef<AppReleaseInfo | null>(null);
@@ -127,6 +143,15 @@ export const useUpdateStore = defineStore("update", () => {
     }
   }
 
+  function resolveFallbackApkUrl() {
+    try {
+      const origin = apiOrigin() || (import.meta.client ? location.origin : "");
+      return origin ? `${origin}${fallbackApkApiPath}` : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async function downloadUpdate() {
     if (!Capacitor.isNativePlatform()) {
       return;
@@ -135,6 +160,7 @@ export const useUpdateStore = defineStore("update", () => {
     if (!release?.apkUrl) {
       return;
     }
+    const fallbackUrl = resolveFallbackApkUrl();
     if (isAndroidNative.value) {
       try {
         const { isNativeAndroidUpdaterAvailable, startNativeApkUpdate } =
@@ -142,6 +168,7 @@ export const useUpdateStore = defineStore("update", () => {
         if (isNativeAndroidUpdaterAvailable()) {
           downloadState.value = await startNativeApkUpdate({
             url: release.apkUrl,
+            fallbackUrl,
             version: release.version,
             fileName: release.apkName ?? undefined,
           });
@@ -163,8 +190,10 @@ export const useUpdateStore = defineStore("update", () => {
       }
     }
 
+    const downloadUrl =
+      fallbackUrl && !(await canReachDirectApk(release.apkUrl)) ? fallbackUrl : release.apkUrl;
     const link = document.createElement("a");
-    link.href = release.apkUrl;
+    link.href = downloadUrl;
     link.rel = "noopener noreferrer";
     if (release.apkName) {
       link.download = release.apkName;

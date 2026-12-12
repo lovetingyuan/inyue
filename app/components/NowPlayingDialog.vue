@@ -25,6 +25,7 @@ import { useSongShare } from "~/composables/useSongShare";
 import {
   canStartNowPlayingTransition,
   getNowPlayingTransitionStyle,
+  waitForNowPlayingCoverReady,
 } from "~/utils/now-playing-transition";
 import { cancelSongPlayTransition } from "~/utils/song-play-transition";
 import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
@@ -85,6 +86,7 @@ const useFlipStage = computed(() => hasLyrics.value && (showLyrics.value || flip
 const showCoverAura = computed(
   () =>
     contentMounted.value &&
+    !vtActive.value &&
     playing.value &&
     (!(hasLyrics.value && showLyrics.value) || flipping.value),
 );
@@ -178,8 +180,8 @@ async function open() {
   }
   cancelUnmount();
   resetLyricsView();
-  contentMounted.value = true;
   if (!track.value || !canStartNowPlayingTransition()) {
+    contentMounted.value = true;
     dialogOpen.value = true;
     showMusicDialog(dialog.value);
     return;
@@ -187,6 +189,23 @@ async function open() {
 
   cancelSongPlayTransition();
   vtActive.value = true;
+  contentMounted.value = true;
+  await nextTick();
+  await waitForNowPlayingCoverReady(dialog.value);
+
+  if (!dialog.value || !track.value || dialog.value.open) {
+    finishClose();
+    resetTransition();
+    return;
+  }
+
+  if (!canStartNowPlayingTransition()) {
+    resetTransition();
+    dialogOpen.value = true;
+    showMusicDialog(dialog.value);
+    return;
+  }
+
   document.documentElement.dataset.vtNowPlaying = "open";
   transitionState.value = { target: "player", includeCover: true };
   await nextTick();
@@ -201,9 +220,10 @@ async function open() {
     const transition = document.startViewTransition(async () => {
       transitionState.value = { target: "dialog", includeCover: true };
       dialogOpen.value = true;
-      showMusicDialog(dialog.value);
       await nextTick();
+      showMusicDialog(dialog.value);
     });
+    transition.ready.catch(() => {});
     await transition.finished;
   } catch {
     dialogOpen.value = true;
@@ -247,6 +267,7 @@ async function requestClose() {
       await nextTick();
       dialog.value?.close();
     });
+    transition.ready.catch(() => {});
     await transition.finished;
   } catch {
     if (dialog.value?.open) {
@@ -336,10 +357,14 @@ defineExpose({
     >
       <div
         aria-hidden="true"
-        data-vt-now-playing-surface
-        class="pointer-events-none absolute inset-0 rounded-none bg-base-100 bg-linear-to-b from-primary/20 to-transparent to-70% shadow-none sm:rounded-box sm:shadow-2xl"
-        :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'panel')"
-      />
+        data-vt-now-playing-frame
+        class="pointer-events-none absolute inset-0 overflow-hidden rounded-none shadow-none sm:rounded-box sm:shadow-2xl"
+      >
+        <div
+          class="size-full bg-base-100 bg-linear-to-b from-primary/35 via-primary/15 via-45% to-transparent to-85%"
+          :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'panel')"
+        />
+      </div>
       <div
         class="safe-panel relative flex min-h-0 flex-auto flex-col overflow-hidden rounded-none sm:rounded-box"
         :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'dialogContent')"
@@ -428,6 +453,7 @@ defineExpose({
                       <span class="inline-grid w-full align-top [@media(hover:hover)]:hover-3d">
                         <MusicArtwork
                           eager
+                          data-vt-now-playing-cover
                           :src="coverUrl"
                           :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'cover')"
                           class="w-full rounded-[1.5rem]! shadow-xl shadow-base-content/15 ring-1 ring-base-content/8"
@@ -438,7 +464,7 @@ defineExpose({
                   </component>
                 </div>
                 <div
-                  v-if="hasLyrics"
+                  v-if="hasLyrics && (useFlipStage || !vtActive)"
                   v-show="useFlipStage"
                   class="absolute inset-0 col-start-1 row-start-1 rotate-y-180 backface-hidden"
                   :class="!showLyrics && 'pointer-events-none'"
@@ -478,7 +504,10 @@ defineExpose({
                 </span>
               </button>
               <p class="mt-2 flex items-baseline gap-2 text-sm text-base-content/70">
-                <span class="truncate">
+                <span
+                  class="truncate"
+                  :style="getNowPlayingTransitionStyle(transitionState, 'dialog', 'artist')"
+                >
                   {{ track.artist }}<template v-if="track.album"> · 《{{ track.album }}》</template>
                 </span>
                 <span v-if="track.year != null" class="shrink-0 tabular-nums">

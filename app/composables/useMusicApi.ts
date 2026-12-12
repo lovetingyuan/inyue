@@ -66,7 +66,10 @@ export function useMusicApi() {
     const isHealthProbe = path === "/api/health";
     const publicRequest =
       (method === "GET" || method === "HEAD") &&
-      (path === "/api/auth-providers" || path === "/api/app-release" || isHealthProbe);
+      (path === "/api/auth-providers" ||
+        path === "/api/app-release" ||
+        path === "/api/app-release/apk" ||
+        isHealthProbe);
     const library = /^\/api\/(songs|playlists|integration)(\/|$)/.test(path);
     const hasOwner =
       (method === "GET" && /^\/api\/(songs|playlists)(\/|$)/.test(path)) ||

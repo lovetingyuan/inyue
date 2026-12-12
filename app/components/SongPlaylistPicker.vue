@@ -6,9 +6,9 @@ import { usePlaylistState, useSongDetailsState } from "~/composables/useLibraryQ
 import { useSongMembershipSave } from "~/composables/useLibraryMutations";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
-import type { SongListItem } from "~~/shared/types/library";
+import type { SongDetailsPreview } from "~~/shared/types/library";
 
-const props = defineProps<{ initialSong?: SongListItem }>();
+const props = defineProps<{ initialSong?: SongDetailsPreview }>();
 const emit = defineEmits<{ close: [] }>();
 const { data: details } = useSongDetailsState();
 const song = computed(() => details.value ?? props.initialSong);
@@ -31,7 +31,7 @@ const changes = computed(() => {
 });
 
 async function open() {
-  if (app.offline || dialog.value?.open || !song.value) {
+  if (app.offline || dialog.value?.open || !song.value?.playlistIds) {
     return;
   }
   selected.value = new Set(song.value.playlistIds);

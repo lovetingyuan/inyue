@@ -49,12 +49,15 @@ public class AppUpdatePlugin extends Plugin {
     private static final String CHANNEL_NAME = "应用更新";
     private static final int NOTIFICATION_ID = 4001;
     private static final int MAX_REDIRECTS = 6;
+    private static final int PRIMARY_CONNECT_TIMEOUT_MS = 6_000;
+    private static final int PRIMARY_READ_TIMEOUT_MS = 10_000;
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 30_000;
     private static final long MAX_APK_BYTES = 256L * 1024L * 1024L;
     private static final long NOTIFICATION_THROTTLE_MS = 300L;
-    private static final String ALLOWED_HOST = "github.com";
-    private static final String ALLOWED_PATH_PREFIX = "/lovetingyuan/inyue/releases/download/";
+    private static final String ALLOWED_GITHUB_HOST = "github.com";
+    private static final String ALLOWED_GITHUB_PATH_PREFIX = "/lovetingyuan/inyue/releases/download/";
+    private static final String ALLOWED_FALLBACK_PATH = "/api/app-release/apk";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean downloading = new AtomicBoolean(false);
@@ -115,17 +118,14 @@ public class AppUpdatePlugin extends Plugin {
 
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
-        String rawUrl = call.getString("url");
-        String version = normalizeVersion(call.getString("version"));
-        String fileName = sanitizeFileName(call.getString("fileName"), version);
-
-        if (!isAllowedApkUrl(rawUrl) || version.isEmpty()) {
+        DownloadRequest request = parseDownloadRequest(call);
+        if (request == null) {
             call.reject("无效的安装包下载地址。");
             return;
         }
 
         if (downloading.get()) {
-            if (rawUrl.equals(activeUrl)) {
+            if (request.primaryUrl.equals(activeUrl)) {
                 call.resolve(buildStatePayload());
                 return;
             }
@@ -143,19 +143,17 @@ public class AppUpdatePlugin extends Plugin {
             return;
         }
 
-        beginDownload(call, rawUrl, version, fileName);
+        beginDownload(call, request);
     }
 
     @PermissionCallback
     private void handleNotificationPermissionResult(PluginCall call) {
-        String rawUrl = call.getString("url");
-        String version = normalizeVersion(call.getString("version"));
-        String fileName = sanitizeFileName(call.getString("fileName"), version);
-        if (!isAllowedApkUrl(rawUrl) || version.isEmpty()) {
+        DownloadRequest request = parseDownloadRequest(call);
+        if (request == null) {
             call.reject("无效的安装包下载地址。");
             return;
         }
-        beginDownload(call, rawUrl, version, fileName);
+        beginDownload(call, request);
     }
 
     @PluginMethod
@@ -183,46 +181,122 @@ public class AppUpdatePlugin extends Plugin {
         call.resolve(buildStatePayload());
     }
 
-    private void beginDownload(PluginCall call, String rawUrl, String version, String fileName) {
+    private void beginDownload(PluginCall call, DownloadRequest request) {
         if (!downloading.compareAndSet(false, true)) {
             call.resolve(buildStatePayload());
             return;
         }
 
         cancelRequested.set(false);
-        activeUrl = rawUrl;
+        activeUrl = request.primaryUrl;
         downloadedApkFile = null;
         waitingForInstallPermission = false;
         ensureNotificationChannel();
-        updateState("downloading", version, 0L, -1L, -1, "");
-        showProgressNotification(version, 0L, -1L, -1);
+        updateState("downloading", request.version, 0L, -1L, -1, "");
+        showProgressNotification(request.version, 0L, -1L, -1);
         call.resolve(buildStatePayload());
 
-        executor.execute(() -> runDownload(rawUrl, version, fileName));
+        executor.execute(() -> runDownload(request));
     }
 
-    private void runDownload(String rawUrl, String version, String fileName) {
+    private void runDownload(DownloadRequest request) {
         File updatesDir = new File(getContext().getCacheDir(), "apk-updates");
-        File partialFile = null;
-        HttpURLConnection connection = null;
-        boolean completed = false;
-
         try {
             if (!updatesDir.mkdirs() && !updatesDir.isDirectory()) {
                 throw new IOException("无法创建更新缓存目录");
             }
             cleanupDirectory(updatesDir);
 
-            connection = openDownloadConnection(rawUrl);
-            activeConnection = connection;
+            boolean hasFallback =
+                request.fallbackUrl != null && !request.fallbackUrl.equals(request.primaryUrl);
+            File targetFile;
+            try {
+                targetFile = downloadFromUrl(
+                    request.primaryUrl,
+                    request.version,
+                    request.fileName,
+                    updatesDir,
+                    hasFallback ? PRIMARY_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS,
+                    hasFallback ? PRIMARY_READ_TIMEOUT_MS : READ_TIMEOUT_MS
+                );
+            } catch (CancelledDownloadException cancelled) {
+                throw cancelled;
+            } catch (IOException primaryError) {
+                if (cancelRequested.get()) {
+                    throw new CancelledDownloadException();
+                }
+                if (!hasFallback) {
+                    throw primaryError;
+                }
+                updateState("downloading", request.version, 0L, -1L, -1, "");
+                showProgressNotification(request.version, 0L, -1L, -1);
+                targetFile = downloadFromUrl(
+                    request.fallbackUrl,
+                    request.version,
+                    request.fileName,
+                    updatesDir,
+                    CONNECT_TIMEOUT_MS,
+                    READ_TIMEOUT_MS
+                );
+            }
+
+            downloadedApkFile = targetFile;
+            long finalSize = targetFile.length();
+            updateState("completed", request.version, finalSize, finalSize, 100, "");
+            triggerInstall(targetFile, request.version);
+        } catch (CancelledDownloadException ignored) {
+            clearNotification();
+            updateState("idle", request.version, 0L, -1L, -1, "");
+        } catch (IOException | IllegalArgumentException | SecurityException error) {
+            if (cancelRequested.get()) {
+                clearNotification();
+                updateState("idle", request.version, 0L, -1L, -1, "");
+            } else {
+                String message = error.getMessage();
+                if (message == null || message.trim().isEmpty()) {
+                    message = "下载更新失败，请稍后重试。";
+                }
+                updateState(
+                    "error",
+                    request.version,
+                    currentDownloadedBytes,
+                    currentTotalBytes,
+                    currentPercent,
+                    message
+                );
+                showErrorNotification(message);
+            }
+        } finally {
+            activeConnection = null;
+            activeUrl = "";
+            downloading.set(false);
+        }
+    }
+
+    private File downloadFromUrl(
+        String rawUrl,
+        String version,
+        String fileName,
+        File updatesDir,
+        int connectTimeoutMs,
+        int readTimeoutMs
+    ) throws IOException {
+        File partialFile = new File(updatesDir, fileName + ".part");
+        File targetFile = new File(updatesDir, fileName);
+        HttpURLConnection connection = null;
+        boolean completed = false;
+
+        try {
+            if (partialFile.exists()) {
+                partialFile.delete();
+            }
+
+            connection = openDownloadConnection(rawUrl, connectTimeoutMs, readTimeoutMs);
 
             long totalBytes = connection.getContentLengthLong();
             if (totalBytes > MAX_APK_BYTES) {
                 throw new IOException("安装包体积超出限制");
             }
-
-            partialFile = new File(updatesDir, fileName + ".part");
-            File targetFile = new File(updatesDir, fileName);
 
             long downloadedBytes = 0L;
             int lastPercent = -1;
@@ -249,7 +323,9 @@ public class AppUpdatePlugin extends Plugin {
                         : -1;
                     long now = SystemClock.elapsedRealtime();
                     boolean shouldUpdate =
-                        (percent >= 0 && percent != lastPercent && (now - lastNotifyAt >= NOTIFICATION_THROTTLE_MS || percent == 100))
+                        (percent >= 0
+                            && percent != lastPercent
+                            && (now - lastNotifyAt >= NOTIFICATION_THROTTLE_MS || percent == 100))
                             || (percent < 0 && now - lastNotifyAt >= 500L);
                     if (shouldUpdate) {
                         lastPercent = percent;
@@ -274,54 +350,72 @@ public class AppUpdatePlugin extends Plugin {
             if (!partialFile.renameTo(targetFile)) {
                 throw new IOException("无法保存新安装包");
             }
-            partialFile = null;
             completed = true;
-            downloadedApkFile = targetFile;
-
-            long finalSize = targetFile.length();
-            updateState("completed", version, finalSize, finalSize, 100, "");
-            triggerInstall(targetFile, version);
-        } catch (CancelledDownloadException ignored) {
-            clearNotification();
-            updateState("idle", version, 0L, -1L, -1, "");
-        } catch (IOException | IllegalArgumentException | SecurityException error) {
-            String message = error.getMessage();
-            if (message == null || message.trim().isEmpty()) {
-                message = "下载更新失败，请稍后重试。";
-            }
-            updateState("error", version, currentDownloadedBytes, currentTotalBytes, currentPercent, message);
-            showErrorNotification(message);
+            return targetFile;
         } finally {
             activeConnection = null;
             if (connection != null) {
                 connection.disconnect();
             }
-            if (!completed && partialFile != null && partialFile.exists()) {
+            if (!completed && partialFile.exists()) {
                 partialFile.delete();
             }
-            activeUrl = "";
-            downloading.set(false);
         }
     }
 
-    private HttpURLConnection openDownloadConnection(String rawUrl) throws IOException {
+    private HttpURLConnection openDownloadConnection(
+        String rawUrl,
+        int connectTimeoutMs,
+        int readTimeoutMs
+    ) throws IOException {
         String nextUrl = rawUrl;
         for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
+            if (cancelRequested.get()) {
+                throw new CancelledDownloadException();
+            }
             URI uri = URI.create(nextUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+            boolean allowedScheme =
+                "https".equalsIgnoreCase(uri.getScheme()) || (hops == 0 && isLocalDevOrigin(uri));
+            if (!allowedScheme || uri.getHost() == null) {
                 throw new IOException("仅支持 HTTPS 下载地址");
             }
             HttpURLConnection connection = (HttpURLConnection) new URL(nextUrl).openConnection();
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setConnectTimeout(connectTimeoutMs);
+            connection.setReadTimeout(readTimeoutMs);
             connection.setUseCaches(false);
             connection.setRequestProperty("User-Agent", "inYue-Android");
             connection.setRequestProperty("Accept", "application/vnd.android.package-archive,*/*");
             connection.setRequestProperty("Accept-Encoding", "identity");
 
-            int status = connection.getResponseCode();
+            activeConnection = connection;
+            if (cancelRequested.get()) {
+                activeConnection = null;
+                connection.disconnect();
+                throw new CancelledDownloadException();
+            }
+
+            int status;
+            try {
+                status = connection.getResponseCode();
+            } catch (IOException error) {
+                activeConnection = null;
+                connection.disconnect();
+                if (cancelRequested.get()) {
+                    throw new CancelledDownloadException();
+                }
+                throw error;
+            }
             if (status == HttpURLConnection.HTTP_OK) {
+                String contentType = connection.getContentType();
+                if (
+                    contentType != null
+                        && contentType.toLowerCase(Locale.ROOT).startsWith("text/html")
+                ) {
+                    activeConnection = null;
+                    connection.disconnect();
+                    throw new IOException("下载源返回了无效的安装包内容");
+                }
                 return connection;
             }
             if (
@@ -332,6 +426,7 @@ public class AppUpdatePlugin extends Plugin {
                     || status == 308
             ) {
                 String location = connection.getHeaderField("Location");
+                activeConnection = null;
                 connection.disconnect();
                 if (location == null || location.trim().isEmpty()) {
                     throw new IOException("下载地址重定向无效");
@@ -339,6 +434,7 @@ public class AppUpdatePlugin extends Plugin {
                 nextUrl = uri.resolve(location.trim()).toString();
                 continue;
             }
+            activeConnection = null;
             connection.disconnect();
             throw new IOException("下载失败（HTTP " + status + "）");
         }
@@ -639,7 +735,31 @@ public class AppUpdatePlugin extends Plugin {
         return payload;
     }
 
+    private static DownloadRequest parseDownloadRequest(PluginCall call) {
+        String rawUrl = call.getString("url");
+        String rawFallbackUrl = call.getString("fallbackUrl");
+        String version = normalizeVersion(call.getString("version"));
+        String fileName = sanitizeFileName(call.getString("fileName"), version);
+
+        if (!isAllowedApkUrl(rawUrl) || version.isEmpty()) {
+            return null;
+        }
+        String primaryUrl = rawUrl.trim();
+        String fallbackUrl = null;
+        if (rawFallbackUrl != null && !rawFallbackUrl.trim().isEmpty()) {
+            if (!isAllowedFallbackApkUrl(rawFallbackUrl)) {
+                return null;
+            }
+            fallbackUrl = rawFallbackUrl.trim();
+        }
+        return new DownloadRequest(primaryUrl, fallbackUrl, version, fileName);
+    }
+
     private static boolean isAllowedApkUrl(String rawUrl) {
+        return isAllowedGitHubApkUrl(rawUrl) || isAllowedFallbackApkUrl(rawUrl);
+    }
+
+    private static boolean isAllowedGitHubApkUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) {
             return false;
         }
@@ -647,15 +767,41 @@ public class AppUpdatePlugin extends Plugin {
             URI uri = URI.create(rawUrl.trim());
             String path = uri.getRawPath();
             return "https".equalsIgnoreCase(uri.getScheme())
-                && ALLOWED_HOST.equalsIgnoreCase(uri.getHost())
+                && ALLOWED_GITHUB_HOST.equalsIgnoreCase(uri.getHost())
                 && uri.getUserInfo() == null
                 && uri.getFragment() == null
                 && path != null
-                && path.toLowerCase(Locale.ROOT).startsWith(ALLOWED_PATH_PREFIX)
+                && path.toLowerCase(Locale.ROOT).startsWith(ALLOWED_GITHUB_PATH_PREFIX)
                 && path.toLowerCase(Locale.ROOT).endsWith(".apk");
         } catch (IllegalArgumentException error) {
             return false;
         }
+    }
+
+    private static boolean isAllowedFallbackApkUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String path = uri.getRawPath();
+            boolean allowedSchemeAndHost =
+                ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null)
+                    || isLocalDevOrigin(uri);
+            return allowedSchemeAndHost
+                && uri.getUserInfo() == null
+                && uri.getRawQuery() == null
+                && uri.getFragment() == null
+                && ALLOWED_FALLBACK_PATH.equals(path);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
+    private static boolean isLocalDevOrigin(URI uri) {
+        return "http".equalsIgnoreCase(uri.getScheme())
+            && "127.0.0.1".equals(uri.getHost())
+            && (uri.getPort() == 5223 || uri.getPort() == 8794);
     }
 
     private static String normalizeVersion(String raw) {
@@ -701,6 +847,20 @@ public class AppUpdatePlugin extends Plugin {
             return String.format(Locale.US, "%.0f KB", bytes / 1024.0);
         }
         return bytes + " B";
+    }
+
+    private static final class DownloadRequest {
+        final String primaryUrl;
+        final String fallbackUrl;
+        final String version;
+        final String fileName;
+
+        DownloadRequest(String primaryUrl, String fallbackUrl, String version, String fileName) {
+            this.primaryUrl = primaryUrl;
+            this.fallbackUrl = fallbackUrl;
+            this.version = version;
+            this.fileName = fileName;
+        }
     }
 
     private static final class CancelledDownloadException extends IOException {}

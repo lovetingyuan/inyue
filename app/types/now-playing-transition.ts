@@ -6,6 +6,7 @@ export type NowPlayingTransitionSlot =
   | "dialogContent"
   | "cover"
   | "title"
+  | "artist"
   | "progress"
   | "elapsed"
   | "duration"

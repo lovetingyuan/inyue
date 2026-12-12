@@ -9,7 +9,7 @@ import {
 } from "~/composables/useLibraryQueries";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, useId } from "vue";
-import { FileText, X } from "@lucide/vue";
+import { FileText, Pencil, X } from "@lucide/vue";
 import type { SongDetailsPreview } from "~~/shared/types/library";
 
 const props = defineProps<{ initialSong: SongDetailsPreview; initialCoverUrl?: string }>();
@@ -75,7 +75,7 @@ const hasDetails = computed(() =>
 const loading = computed(
   () => !details.value && !hasDetails.value && asyncStatus.value === "loading",
 );
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; playlists: [] }>();
 </script>
 
 <template>
@@ -169,16 +169,29 @@ const emit = defineEmits<{ close: [] }>();
         >
           所属歌单
         </h3>
-        <ul class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <li
-            v-for="item in songPlaylists"
-            :key="item.id"
-            class="badge badge-soft max-w-full rounded-full text-xs font-medium"
-            :title="item.name"
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <ul class="contents">
+            <li
+              v-for="item in songPlaylists"
+              :key="item.id"
+              class="badge badge-soft max-w-full rounded-full text-xs font-medium"
+              :title="item.name"
+            >
+              <span class="min-w-0 truncate">{{ item.name }}</span>
+            </li>
+          </ul>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs shrink-0 gap-1 text-base-content/70"
+            aria-label="编辑所属歌单"
+            aria-haspopup="dialog"
+            :disabled="app.offline"
+            @click="emit('playlists')"
           >
-            <span class="min-w-0 truncate">{{ item.name }}</span>
-          </li>
-        </ul>
+            <Pencil class="size-3.5 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+            编辑
+          </button>
+        </div>
       </section>
     </div>
     <p v-if="error" class="shrink-0 px-4 py-4 text-sm text-error sm:px-6" role="alert">

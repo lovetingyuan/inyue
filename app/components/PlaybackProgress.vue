@@ -28,9 +28,15 @@ function transitionStyle(slot: "progress" | "elapsed" | "duration") {
 const player = usePlayerStore();
 const { current: track, position } = storeToRefs(player);
 const preview = ref<number>();
+const frozen = computed(() =>
+  Boolean(props.transitionState && props.transitionState.target !== "none"),
+);
+const frozenPosition = ref(position.value);
 const scrubbing = computed(() => preview.value !== undefined);
 const duration = computed(() => track.value?.duration || 0);
-const displayedPosition = computed(() => preview.value ?? position.value);
+const displayedPosition = computed(() =>
+  frozen.value ? frozenPosition.value : (preview.value ?? position.value),
+);
 const fill = computed(() =>
   duration.value ? Math.min(1, Math.max(0, displayedPosition.value / duration.value)) : 0,
 );
@@ -53,7 +59,25 @@ async function commitSeek(value: number) {
   }
 }
 
-watch(() => track.value?.id, resetPreview, { flush: "sync" });
+watch(
+  frozen,
+  (isFrozen) => {
+    if (isFrozen) {
+      frozenPosition.value = preview.value ?? position.value;
+    }
+  },
+  { flush: "sync" },
+);
+watch(
+  () => track.value?.id,
+  () => {
+    resetPreview();
+    if (frozen.value) {
+      frozenPosition.value = position.value;
+    }
+  },
+  { flush: "sync" },
+);
 watch(useDocumentVisibility(), resetPreview);
 defineExpose({ resetPreview, displayedPosition, scrubbing });
 </script>

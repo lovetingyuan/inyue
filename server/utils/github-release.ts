@@ -293,7 +293,7 @@ export async function getLatestGitHubRelease(): Promise<AppReleaseInfo | null> {
       .then((release) => {
         cachedRelease = {
           value: release,
-          expiresAt: Date.now() + (release ? cacheHitTtlMs : cacheMissTtlMs),
+          expiresAt: Date.now() + (release?.apkUrl ? cacheHitTtlMs : cacheMissTtlMs),
         };
         return release;
       })

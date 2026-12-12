@@ -39,6 +39,7 @@ const editing = shallowRef<Song>();
 const detailSong = shallowRef<SongDetailsPreview>();
 const detailCoverUrl = ref<string>();
 const selectedSong = shallowRef<SongListItem>();
+const playlistSong = shallowRef<SongDetailsPreview>();
 const targetSong = computed(() => details.value ?? selectedSong.value);
 const panel = ref<"song" | "details" | "delete">();
 const libraryDelete = useLibraryDelete();
@@ -50,6 +51,7 @@ function closePanel() {
   detailSong.value = undefined;
   detailCoverUrl.value = undefined;
   selectedSong.value = undefined;
+  playlistSong.value = undefined;
   editing.value = undefined;
   library.songId = undefined;
 }
@@ -58,6 +60,7 @@ async function open(song: SongDetailsPreview, coverUrl?: string) {
   detailSong.value = song;
   detailCoverUrl.value = coverUrl;
   selectedSong.value = undefined;
+  playlistSong.value = undefined;
   editing.value = undefined;
   library.songId = song.id;
   dialogError.value = "";
@@ -73,6 +76,7 @@ async function openEdit(song: SongListItem) {
   detailSong.value = undefined;
   detailCoverUrl.value = undefined;
   selectedSong.value = song;
+  playlistSong.value = undefined;
   let fullSong: SongDetailsData | undefined;
   try {
     ({ _data: fullSong } = await request<SongDetailsData>(`/api/songs/${song.id}`));
@@ -99,13 +103,34 @@ async function openPlaylists(song: SongListItem) {
   }
   detailSong.value = undefined;
   detailCoverUrl.value = undefined;
-  selectedSong.value = song;
+  selectedSong.value = undefined;
+  playlistSong.value = song;
   editing.value = undefined;
   library.songId = song.id;
   dialogError.value = "";
   panel.value = undefined;
   await nextTick();
   await playlistPicker.value?.open();
+}
+
+async function openDetailPlaylists() {
+  if (app.offline) {
+    return;
+  }
+  const song = details.value ?? detailSong.value;
+  if (!song?.playlistIds) {
+    return;
+  }
+  playlistSong.value = song;
+  await nextTick();
+  await playlistPicker.value?.open();
+}
+
+function closePlaylistPicker() {
+  playlistSong.value = undefined;
+  if (!panel.value) {
+    closePanel();
+  }
 }
 
 async function openDelete(song: SongListItem) {
@@ -115,6 +140,7 @@ async function openDelete(song: SongListItem) {
   detailSong.value = undefined;
   detailCoverUrl.value = undefined;
   selectedSong.value = song;
+  playlistSong.value = undefined;
   editing.value = undefined;
   library.songId = song.id;
   dialogError.value = "";
@@ -140,6 +166,7 @@ async function removeSong() {
 
 onBeforeUnmount(() => {
   selectedSong.value = undefined;
+  playlistSong.value = undefined;
   library.songId = undefined;
 });
 
@@ -177,6 +204,7 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
           detailCoverUrl ?? (detailSong.coverId ? coverUrls[detailSong.coverId] : undefined)
         "
         @close="dialog?.close()"
+        @playlists="openDetailPlaylists"
       />
       <div v-else-if="panel === 'delete'" class="grid gap-3">
         <h2 class="text-lg font-semibold">删除《{{ targetSong?.title }}》？</h2>
@@ -200,9 +228,9 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
     </form>
   </dialog>
   <SongPlaylistPicker
-    v-if="selectedSong"
+    v-if="playlistSong"
     ref="playlistPicker"
-    :initial-song="selectedSong"
-    @close="!panel && closePanel()"
+    :initial-song="playlistSong"
+    @close="closePlaylistPicker"
   />
 </template>

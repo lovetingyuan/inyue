@@ -256,10 +256,14 @@ async function selectMode(nextMode: PlaybackMode) {
       >
         <div
           aria-hidden="true"
-          data-vt-now-playing-surface
-          class="pointer-events-none absolute inset-0 rounded-box bg-player-background shadow-md"
-          :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'panel')"
-        />
+          data-vt-now-playing-frame
+          class="pointer-events-none absolute inset-0 overflow-hidden rounded-box shadow-md"
+        >
+          <div
+            class="size-full bg-player-background"
+            :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'panel')"
+          />
+        </div>
         <div
           class="relative grid grid-cols-[minmax(0,1fr)_auto_6rem] items-center gap-x-2 gap-y-1 px-2.5 pt-3 pb-1.5 text-neutral-content @min-[40rem]/player:px-4 @min-[48rem]/player:grid-cols-[minmax(0,1fr)_minmax(14rem,1.4fr)_minmax(0,1fr)] @min-[48rem]/player:pb-3"
           :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'playerContent')"
@@ -285,7 +289,12 @@ async function selectMode(nextMode: PlaybackMode) {
               >
                 {{ track.title }}
               </span>
-              <span class="block truncate text-xs text-neutral-content/75">{{ track.artist }}</span>
+              <span
+                class="block w-fit max-w-full truncate text-xs text-neutral-content/75"
+                :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'artist')"
+              >
+                {{ track.artist }}
+              </span>
             </span>
           </button>
           <div

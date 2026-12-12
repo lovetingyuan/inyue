@@ -19,6 +19,7 @@ export interface NativeAppUpdateState {
 
 export interface NativeAppUpdateDownloadOptions {
   url: string;
+  fallbackUrl?: string;
   version: string;
   fileName?: string;
 }

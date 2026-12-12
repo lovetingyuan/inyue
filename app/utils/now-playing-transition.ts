@@ -11,6 +11,7 @@ const transitionNames: Record<NowPlayingTransitionSlot, string> = {
   dialogContent: "now-playing-dialog-content",
   cover: "now-playing-cover",
   title: "now-playing-title",
+  artist: "now-playing-artist",
   progress: "now-playing-progress",
   elapsed: "now-playing-elapsed",
   duration: "now-playing-duration",
@@ -30,10 +31,31 @@ export function getNowPlayingTransitionStyle(
   return { viewTransitionName: transitionNames[slot] };
 }
 
+const IMAGE_DECODE_TIMEOUT_MS = 120;
+
+export function waitForNowPlayingCoverReady(container: HTMLElement | null | undefined) {
+  const image = container?.querySelector("[data-vt-now-playing-cover] img");
+  if (!(image instanceof HTMLImageElement) || !image.getAttribute("src")) {
+    return Promise.resolve();
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    image.decode().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, IMAGE_DECODE_TIMEOUT_MS);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 export function canStartNowPlayingTransition() {
   return (
     typeof document !== "undefined" &&
     typeof document.startViewTransition === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !document.documentElement.hasAttribute("data-vt-route")
   );
 }
