@@ -644,13 +644,14 @@ html[data-vt-now-playing]::view-transition-new(now-playing-artist) {
 }
 
 html[data-vt-song-play] {
-  --vt-song-play-duration: 540ms;
+  --vt-song-play-duration: 620ms;
   --vt-song-play-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vt-song-play-cover-ease: cubic-bezier(0.32, 0.08, 0.48, 1);
 }
 
 @media (pointer: coarse) {
   html[data-vt-song-play] {
-    --vt-song-play-duration: 480ms;
+    --vt-song-play-duration: 560ms;
   }
 }
 
@@ -685,7 +686,7 @@ html[data-vt-song-play]::view-transition-new(song-play-player):only-child {
 html[data-vt-song-play]::view-transition-group(song-play-cover) {
   z-index: 2;
   animation-duration: var(--vt-song-play-duration);
-  animation-timing-function: var(--vt-song-play-ease);
+  animation-timing-function: var(--vt-song-play-cover-ease);
 }
 
 html[data-vt-song-play]::view-transition-old(song-play-cover),
@@ -693,7 +694,7 @@ html[data-vt-song-play]::view-transition-new(song-play-cover) {
   block-size: 100%;
   inline-size: 100%;
   animation-duration: var(--vt-song-play-duration);
-  animation-timing-function: var(--vt-song-play-ease);
+  animation-timing-function: var(--vt-song-play-cover-ease);
 }
 
 @keyframes route-slide-in-right {
