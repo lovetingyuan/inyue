@@ -344,7 +344,9 @@ async function playFirst() {
           />
           <p v-if="app.offline">没有符合条件的已缓存歌曲</p>
           <p v-else-if="term">没有匹配的歌曲</p>
-          <p v-else>{{ artist ? "这位歌手还没有歌曲" : playlist ? "这个歌单还没有歌曲" : "暂无歌曲" }}</p>
+          <p v-else>
+            {{ artist ? "这位歌手还没有歌曲" : playlist ? "这个歌单还没有歌曲" : "暂无歌曲" }}
+          </p>
           <!-- <NuxtLink v-if="!term" to="/songs/new" class="btn btn-ghost btn-sm text-primary"
             >新增歌曲</NuxtLink
           > -->

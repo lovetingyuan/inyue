@@ -237,10 +237,7 @@ export async function readOfflineSongIds(scope: string) {
   return (keys ?? []).flatMap((key) => (typeof key === "string" ? [key.slice(prefix.length)] : []));
 }
 
-export async function readOfflineSongs(
-  scope: string,
-  filters: Partial<LibrarySongFilters> = {},
-) {
+export async function readOfflineSongs(scope: string, filters: Partial<LibrarySongFilters> = {}) {
   const entries = await withOfflineStore(scope, "readonly", (store) =>
     idbResult<StoredSong[]>(store.getAll(scopedKeys(songKey(scope, "")))),
   );

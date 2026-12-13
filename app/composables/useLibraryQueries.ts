@@ -41,11 +41,7 @@ export function useLibraryQueries() {
   const { request } = useMusicApi();
   const enabled = () => Boolean(session.userId) && (!app.offline || Boolean(session.offlineScope));
 
-  function syncSongPageCounts(
-    userId: string,
-    filters: LibrarySongFilters,
-    page: SongPage,
-  ) {
+  function syncSongPageCounts(userId: string, filters: LibrarySongFilters, page: SongPage) {
     if (!import.meta.client || !userId || filters.q) {
       return;
     }

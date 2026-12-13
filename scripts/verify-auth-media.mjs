@@ -66,7 +66,10 @@ test("Worker auth, library, media and migrations", async (t) => {
 
   async function check(response, status) {
     if (response.status !== status) {
-      const problem = await response.clone().json().catch(() => null);
+      const problem = await response
+        .clone()
+        .json()
+        .catch(() => null);
       assert.equal(
         response.status,
         status,

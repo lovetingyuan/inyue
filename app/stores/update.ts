@@ -2,6 +2,7 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { useRuntimeConfig } from "#app";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { Capacitor } from "@capacitor/core";
+import { useStorage } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { isNewerVersion, normalizeVersion } from "~~/shared/app-version";
 import type { AppReleaseInfo, AppReleaseResponse } from "~~/shared/types/app-release";
@@ -12,6 +13,7 @@ import type { NativeAppUpdateState } from "~/types/native-app-update";
 const checkCooldownMs = 30 * 60_000;
 const directProbeTimeoutMs = 5_000;
 const fallbackApkApiPath = "/api/app-release/apk";
+const promptedVersionStorageKey = "music-update-prompted-version";
 
 async function canReachDirectApk(url: string): Promise<boolean> {
   try {
@@ -44,6 +46,12 @@ export const useUpdateStore = defineStore("update", () => {
   const latestRelease = shallowRef<AppReleaseInfo | null>(null);
   const checking = ref(false);
   const downloadState = shallowRef<NativeAppUpdateState>({ ...idleDownloadState });
+  const promptedVersion = useStorage<string>(promptedVersionStorageKey, "", undefined, {
+    initOnMounted: false,
+    listenToStorageChanges: false,
+    writeDefaults: false,
+    onError: () => {},
+  });
 
   let initialized = false;
   let lastCheckedAt = 0;
@@ -61,6 +69,26 @@ export const useUpdateStore = defineStore("update", () => {
       isNewerVersion(latestRelease.value.version, currentVersion.value),
     ),
   );
+
+  const shouldAutoPrompt = computed(() => {
+    if (!hasUpdate.value || !latestRelease.value) {
+      return false;
+    }
+    const latest = normalizeVersion(latestRelease.value.version);
+    const prompted = normalizeVersion(promptedVersion.value);
+    return Boolean(latest) && prompted !== latest && !isNewerVersion(prompted, latest);
+  });
+
+  function markCurrentReleasePrompted() {
+    const version = latestRelease.value?.version;
+    if (!version) {
+      return;
+    }
+    const normalized = normalizeVersion(version);
+    if (normalized) {
+      promptedVersion.value = normalized;
+    }
+  }
 
   const downloading = computed(() => downloadState.value.status === "downloading");
 
@@ -252,10 +280,12 @@ export const useUpdateStore = defineStore("update", () => {
     downloadState,
     isAndroidNative,
     hasUpdate,
+    shouldAutoPrompt,
     downloading,
     readyToInstall,
     init,
     checkForUpdate,
+    markCurrentReleasePrompted,
     downloadUpdate,
     installUpdate,
     cancelUpdate,

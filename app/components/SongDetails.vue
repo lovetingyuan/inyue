@@ -163,10 +163,7 @@ const emit = defineEmits<{ close: []; playlists: [] }>();
         :aria-labelledby="playlistsHeadingId"
         class="flex items-start gap-2.5"
       >
-        <h3
-          :id="playlistsHeadingId"
-          class="shrink-0 text-xs/6 font-semibold text-base-content/65"
-        >
+        <h3 :id="playlistsHeadingId" class="shrink-0 text-xs/6 font-semibold text-base-content/65">
           所属歌单
         </h3>
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">

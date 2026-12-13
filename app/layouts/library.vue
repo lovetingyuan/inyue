@@ -5,6 +5,7 @@ import { useLibraryStore } from "~/stores/library";
 import { useUpdateStore } from "~/stores/update";
 import PlaylistNavigation from "~/components/PlaylistNavigation.vue";
 import AccountAvatar from "~/components/AccountAvatar.vue";
+import AppUpdateBadge from "~/components/AppUpdateBadge.vue";
 import AppUpdateDialog from "~/components/AppUpdateDialog.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
 import SleepTimerBadge from "~/components/SleepTimerBadge.vue";
@@ -20,7 +21,7 @@ import {
 } from "vue";
 import { NuxtLink } from "#components";
 import { useRoute } from "#app";
-import { ArrowUpCircle, Download, Menu, Plus, Search, Settings, X } from "@lucide/vue";
+import { Menu, Plus, Search, Settings, X } from "@lucide/vue";
 import { onClickOutside, useDocumentVisibility, useMediaQuery } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import PlaylistEditorDialog from "~/components/PlaylistEditorDialog.vue";
@@ -40,12 +41,6 @@ const { account, userId } = storeToRefs(useSessionStore());
 usePlaylistQuery();
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 48rem)", { ssrWidth: 0 });
-const updateBadgeLabel = computed(() => {
-  if (update.downloading) {
-    return update.downloadState.percent >= 0 ? `${update.downloadState.percent}%` : "下载中";
-  }
-  return "新版本";
-});
 const showMobileSearch = computed(() => route.path === "/");
 const showMobileHeader = computed(
   () => route.name !== "settings" && (offline.value || route.path !== "/songs/new"),
@@ -56,7 +51,13 @@ const mobileSearchExpanded = computed(
 const playlistEditor = useTemplateRef("playlistEditor");
 const updateDialog = useTemplateRef("updateDialog");
 const sleepTimerCancelDialog = useTemplateRef("sleepTimerCancelDialog");
-provide(openAppUpdateDialogKey, () => updateDialog.value?.open());
+
+function openUpdateDialog() {
+  update.markCurrentReleasePrompted();
+  updateDialog.value?.open();
+}
+
+provide(openAppUpdateDialogKey, openUpdateDialog);
 const drawerTrigger = useTemplateRef<HTMLButtonElement>("drawerTrigger");
 const drawerClose = useTemplateRef<HTMLButtonElement>("drawerClose");
 const searchTrigger = useTemplateRef<HTMLButtonElement>("searchTrigger");
@@ -173,6 +174,16 @@ if (native.value) {
       void update.checkForUpdate();
     }
   });
+  watch(
+    () => update.shouldAutoPrompt,
+    (shouldPrompt) => {
+      if (!shouldPrompt || !updateDialog.value) {
+        return;
+      }
+      openUpdateDialog();
+    },
+    { immediate: true, flush: "post" },
+  );
 }
 </script>
 
@@ -215,23 +226,7 @@ if (native.value) {
             inYue <small v-if="isDev" class="text-xs font-medium text-base-content/65">dev</small>
           </span>
           <SleepTimerBadge @click="sleepTimerCancelDialog?.open()" />
-          <button
-            v-if="native && update.hasUpdate"
-            type="button"
-            class="badge badge-primary badge-soft badge-sm shrink-0 cursor-pointer gap-1 border border-primary/25 font-medium hover:bg-primary/20"
-            :aria-label="`发现新版本 v${update.latestRelease?.version}，查看更新详情`"
-            aria-haspopup="dialog"
-            @click="updateDialog?.open()"
-          >
-            <Download
-              v-if="update.downloading"
-              class="size-3 shrink-0 animate-pulse"
-              :stroke-width="2"
-              aria-hidden="true"
-            />
-            <ArrowUpCircle v-else class="size-3 shrink-0" :stroke-width="2" aria-hidden="true" />
-            <span class="tabular-nums">{{ updateBadgeLabel }}</span>
-          </button>
+          <AppUpdateBadge @click="openUpdateDialog()" />
           <span
             role="status"
             :class="offline ? 'badge badge-warning badge-sm shrink-0 font-semibold' : 'sr-only'"
@@ -313,26 +308,12 @@ if (native.value) {
                 sleepTimerCancelDialog?.open();
               "
             />
-            <button
-              v-if="native && update.hasUpdate"
-              type="button"
-              class="badge badge-primary badge-soft badge-sm shrink-0 cursor-pointer gap-1 border border-primary/25 font-medium hover:bg-primary/20"
-              :aria-label="`发现新版本 v${update.latestRelease?.version}，查看更新详情`"
-              aria-haspopup="dialog"
+            <AppUpdateBadge
               @click="
                 drawerOpen = false;
-                updateDialog?.open();
+                openUpdateDialog();
               "
-            >
-              <Download
-                v-if="update.downloading"
-                class="size-3 shrink-0 animate-pulse"
-                :stroke-width="2"
-                aria-hidden="true"
-              />
-              <ArrowUpCircle v-else class="size-3 shrink-0" :stroke-width="2" aria-hidden="true" />
-              <span class="tabular-nums">{{ updateBadgeLabel }}</span>
-            </button>
+            />
           </div>
           <span
             role="status"

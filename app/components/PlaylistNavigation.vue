@@ -101,7 +101,9 @@ async function selectArtist(name: string) {
           type="button"
           role="tab"
           class="tab font-semibold"
-          :class="activeTab === 'playlists' ? 'tab-active text-base-content' : 'text-base-content/65'"
+          :class="
+            activeTab === 'playlists' ? 'tab-active text-base-content' : 'text-base-content/65'
+          "
           :aria-selected="activeTab === 'playlists'"
           :aria-controls="playlistsPanelId"
           :tabindex="activeTab === 'playlists' ? 0 : -1"

@@ -154,7 +154,12 @@ defineExpose({ closeMenu });
         :class="option.value === mode && 'bg-primary/10 font-medium text-primary'"
         @click="selectMode(option.value)"
       >
-        <component :is="option.icon" class="size-4 shrink-0" :stroke-width="1.8" aria-hidden="true" />
+        <component
+          :is="option.icon"
+          class="size-4 shrink-0"
+          :stroke-width="1.8"
+          aria-hidden="true"
+        />
         <span class="min-w-0 flex-1 truncate text-left">{{ option.label }}</span>
         <Check
           v-if="option.value === mode"
