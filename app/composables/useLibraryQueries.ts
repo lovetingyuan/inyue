@@ -16,10 +16,17 @@ import {
 import { useDebounceFn, useEventBus } from "@vueuse/core";
 import { useNuxtApp } from "#app";
 import { useInfiniteQuery, useQuery, useQueryCache, useQueryState } from "@pinia/colada";
-import type { PlaylistSummary, SongSummary, SongDetails, SongPage } from "~~/shared/types/library";
+import type {
+  LibrarySongFilters,
+  PlaylistSummary,
+  SongSummary,
+  SongDetails,
+  SongPage,
+} from "~~/shared/types/library";
 import { releaseCoverObjectUrl, retainCoverObjectUrl } from "~/utils/cover-object-urls";
 import { responseStatus } from "~/utils/library-error";
 import { libraryKeys, offlineAudioChanged } from "~/utils/music-query-keys";
+import { songCountBucket } from "~/utils/song-count-cache";
 
 function connectionKey<T extends readonly unknown[]>(key: T, offline: boolean) {
   return offline ? ([...key, "offline"] as const) : key;
@@ -36,13 +43,13 @@ export function useLibraryQueries() {
 
   function syncSongPageCounts(
     userId: string,
-    filters: { playlist: string; q: string },
+    filters: LibrarySongFilters,
     page: SongPage,
   ) {
     if (!import.meta.client || !userId || filters.q) {
       return;
     }
-    if (!filters.playlist && page.nextCursor === null) {
+    if (!filters.playlist && !filters.artist && page.nextCursor === null) {
       const knownPlaylists = queryCache.getQueryData<PlaylistSummary>(
         libraryKeys.playlists(userId),
       );
@@ -53,9 +60,9 @@ export function useLibraryQueries() {
       );
       return;
     }
-    const current = library.getSongCount(filters.playlist);
+    const current = library.getSongCount(filters.playlist, filters.artist);
     if (page.nextCursor === null || current === undefined || current < page.items.length) {
-      library.setSongCount(userId, filters.playlist, page.items.length);
+      library.setSongCount(userId, filters.playlist, page.items.length, filters.artist);
     }
   }
 
@@ -78,7 +85,13 @@ export function useLibraryQueries() {
         }
         try {
           const { _data } = await request<SongPage>("/api/songs", {
-            query: { ...filters, summary: true, cursor: pageParam || undefined },
+            query: {
+              playlist: filters.playlist || undefined,
+              artist: filters.artist || undefined,
+              q: filters.q || undefined,
+              summary: true,
+              cursor: pageParam || undefined,
+            },
             retry: 1,
             signal,
           });
@@ -120,11 +133,12 @@ export function useLibraryQueries() {
         () => session.userId,
         () => session.offlineScope,
         () => library.filters.playlist,
+        () => library.filters.artist,
         () => library.filters.q,
         () => app.offline,
         () => Boolean(songs.data.value),
       ],
-      ([userId, scope, playlist, q, offline, hasLiveData]) => {
+      ([userId, scope, playlist, artist, q, offline, hasLiveData]) => {
         const revision = ++cacheReadRevision;
         cachedPage.value = undefined;
         if (offline || !userId || !scope || hasLiveData) {
@@ -133,7 +147,7 @@ export function useLibraryQueries() {
         }
         checkingCache.value = true;
         void import("~/utils/offline-library")
-          .then(({ readOfflineSongPage }) => readOfflineSongPage(scope, { playlist, q }))
+          .then(({ readOfflineSongPage }) => readOfflineSongPage(scope, { playlist, artist, q }))
           .then((page) => {
             if (revision !== cacheReadRevision) {
               return;
@@ -155,6 +169,7 @@ export function useLibraryQueries() {
       [
         () => session.userId,
         () => library.filters.playlist,
+        () => library.filters.artist,
         () => library.filters.q,
         () => app.offline,
       ],
@@ -275,6 +290,7 @@ export function useLibraryQueries() {
       "songs",
       app.offline ? "offline" : "online",
       filters.playlist,
+      filters.artist,
       filters.q,
     ]);
     return player.play(
@@ -288,7 +304,12 @@ export function useLibraryQueries() {
           return loaded.map(({ id }) => id);
         }
         const { _data } = await request<{ ids: string[] }>("/api/songs", {
-          query: { ...filters, ids: true },
+          query: {
+            playlist: filters.playlist || undefined,
+            artist: filters.artist || undefined,
+            q: filters.q || undefined,
+            ids: true,
+          },
           retry: 0,
           timeout: 5000,
           signal,
@@ -336,6 +357,9 @@ export function usePlaylistQuery() {
         counts[item.id] = item.songCount;
       }
     }
+    for (const artist of summary.artists) {
+      counts[songCountBucket("", artist.name)] = artist.songCount;
+    }
     library.replaceSongCounts(userId, counts);
   }
 
@@ -360,10 +384,10 @@ export function usePlaylistQuery() {
           syncPlaylistsCounts(userId, _data);
           if (scope) {
             const { saveOfflinePlaylists } = await import("~/utils/offline-library");
-            await saveOfflinePlaylists(scope, _data.items).catch(() => undefined);
+            await saveOfflinePlaylists(scope, _data.items, _data.artists).catch(() => undefined);
           }
         }
-        return _data ?? { items: [], allCount: 0, defaultCount: 0 };
+        return _data ?? { items: [], artists: [], allCount: 0, defaultCount: 0 };
       },
     };
   });
@@ -415,9 +439,9 @@ export function usePlaylistQuery() {
         if (scope !== session.offlineScope || app.offline) {
           return;
         }
-        const lists = playlists.data.value?.items;
-        if (lists) {
-          await saveOfflinePlaylists(scope, lists).catch(() => undefined);
+        const summary = playlists.data.value;
+        if (summary) {
+          await saveOfflinePlaylists(scope, summary.items, summary.artists).catch(() => undefined);
         }
       },
       { once: true },
@@ -442,6 +466,7 @@ export function usePlaylistState() {
         : undefined),
   );
   const playlists = computed(() => summary.value?.items ?? []);
+  const artists = computed(() => summary.value?.artists ?? []);
   const allCount = computed(() => summary.value?.allCount);
   const defaultCount = computed(() => summary.value?.defaultCount);
   const covers = useCoverState(() =>
@@ -449,6 +474,7 @@ export function usePlaylistState() {
   );
   return {
     playlists,
+    artists,
     allCount,
     defaultCount,
     covers,

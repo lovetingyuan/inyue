@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const term = typeof query.q === "string" ? normalizeLibrarySearch(query.q) : "";
   const filter = typeof query.playlist === "string" ? query.playlist : "";
+  const artistFilter = typeof query.artist === "string" ? query.artist : "";
   const offset = Number(query.offset ?? 0);
   const cursor = typeof query.cursor === "string" ? parseSongCursor(query.cursor) : null;
   if (query.cursor !== undefined && (!cursor || query.offset !== undefined)) {
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const where = and(
     eq(songs.ownerId, user.id),
     filter === "default" ? notExists(membership) : filter ? exists(membership) : undefined,
+    artistFilter ? eq(songs.artist, artistFilter) : undefined,
   );
   const order = [desc(songs.createdAt), desc(songs.id)];
   const fields = query.summary === "true" ? songSummaryFields : songFields;

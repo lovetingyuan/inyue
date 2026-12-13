@@ -17,8 +17,8 @@ export function songCountStorageKey(userId: string) {
   return `${storagePrefix}${userId}`;
 }
 
-export function songCountBucket(playlist: string) {
-  return playlist || "all";
+export function songCountBucket(playlist: string, artist = "") {
+  return artist ? `artist:${artist}` : playlist || "all";
 }
 
 function normalizeCount(count: number) {
@@ -95,6 +95,10 @@ export function buildAllSongCounts(
     }
   }
   for (const song of songs) {
+    if (song.artist) {
+      const artistKey = songCountBucket("", song.artist);
+      counts[artistKey] = (counts[artistKey] ?? 0) + 1;
+    }
     if (!song.playlistIds.length) {
       counts.default = (counts.default ?? 0) + 1;
       continue;

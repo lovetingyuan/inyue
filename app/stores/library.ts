@@ -20,6 +20,7 @@ function countsEqual(a: Record<string, number>, b: Record<string, number>) {
 
 export const useLibraryStore = defineStore("library", () => {
   const playlist = ref("");
+  const artist = ref("");
   const search = ref("");
   const term = ref("");
   const searchOpen = ref(false);
@@ -29,7 +30,11 @@ export const useLibraryStore = defineStore("library", () => {
   const songCounts = ref<Record<string, number>>({});
   const cachedPlaylists = shallowRef<{ scope: string; summary: PlaylistSummary }>();
   let loadedCountsUserId = "";
-  const filters = computed(() => ({ playlist: term.value ? "" : playlist.value, q: term.value }));
+  const filters = computed(() => ({
+    playlist: term.value ? "" : playlist.value,
+    artist: term.value ? "" : artist.value,
+    q: term.value,
+  }));
 
   const { start: scheduleSearch, stop: cancelSearch } = useTimeoutFn(submitSearch, 300, {
     immediate: false,
@@ -73,17 +78,17 @@ export const useLibraryStore = defineStore("library", () => {
     writeCachedSongCounts(userId, next);
   }
 
-  function getSongCount(playlistId: string) {
-    const bucket = songCountBucket(playlistId);
+  function getSongCount(playlistId: string, artistName = "") {
+    const bucket = songCountBucket(playlistId, artistName);
     return Object.hasOwn(songCounts.value, bucket) ? songCounts.value[bucket] : undefined;
   }
 
-  function setSongCount(userId: string, playlistId: string, count: number) {
+  function setSongCount(userId: string, playlistId: string, count: number, artistName = "") {
     if (!import.meta.client || !userId || !Number.isSafeInteger(count) || count < 0) {
       return;
     }
     loadSongCounts(userId);
-    const bucket = songCountBucket(playlistId);
+    const bucket = songCountBucket(playlistId, artistName);
     if (Object.hasOwn(songCounts.value, bucket) && songCounts.value[bucket] === count) {
       return;
     }
@@ -102,7 +107,12 @@ export const useLibraryStore = defineStore("library", () => {
     const next = buildAllSongCounts(songs, knownPlaylistIds);
     if (!knownPlaylistIds) {
       for (const key of Object.keys(songCounts.value)) {
-        if (key !== "all" && key !== "default" && !Object.hasOwn(next, key)) {
+        if (
+          key !== "all" &&
+          key !== "default" &&
+          !key.startsWith("artist:") &&
+          !Object.hasOwn(next, key)
+        ) {
           next[key] = 0;
         }
       }
@@ -161,6 +171,17 @@ export const useLibraryStore = defineStore("library", () => {
   function selectPlaylist(id: string) {
     cancelSearch();
     playlist.value = id;
+    artist.value = "";
+    search.value = "";
+    term.value = "";
+    searchOpen.value = false;
+    composing.value = false;
+  }
+
+  function selectArtist(name: string) {
+    cancelSearch();
+    playlist.value = "";
+    artist.value = name;
     search.value = "";
     term.value = "";
     searchOpen.value = false;
@@ -194,6 +215,7 @@ export const useLibraryStore = defineStore("library", () => {
 
   return {
     playlist,
+    artist,
     search,
     term,
     searchOpen,
@@ -211,6 +233,7 @@ export const useLibraryStore = defineStore("library", () => {
     removeSongCount,
     replaceSongCounts,
     selectPlaylist,
+    selectArtist,
     submitSearch,
     clearSearch,
     closeSearch,

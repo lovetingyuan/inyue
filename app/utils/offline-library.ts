@@ -1,5 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import type {
+  ArtistSummary,
+  LibrarySongFilters,
   Playlist,
   PlaylistSummary,
   Song,
@@ -13,6 +15,7 @@ import {
   normalizeLibrarySearch,
   parseSongCursor,
   songCursor,
+  sortArtistSummaries,
 } from "~~/shared/library-search";
 import { offlineSessionKey } from "~~/shared/offline-library";
 import type { OfflineAccount, OfflineState } from "~/types/offline-library";
@@ -141,6 +144,7 @@ interface StoredSong {
 
 interface StoredPlaylists {
   items: Playlist[];
+  artists?: ArtistSummary[];
   expires: number;
 }
 
@@ -159,9 +163,9 @@ export function saveOfflineSongs(scope: string, songs: StoredSong["song"][]) {
   });
 }
 
-export function saveOfflinePlaylists(scope: string, items: Playlist[]) {
+export function saveOfflinePlaylists(scope: string, items: Playlist[], artists?: ArtistSummary[]) {
   return withOfflineStore(scope, "readwrite", (store) => {
-    store.put({ items, expires: Date.now() + offlineMaxAge }, `${scope}/playlists`);
+    store.put({ items, artists, expires: Date.now() + offlineMaxAge }, `${scope}/playlists`);
   });
 }
 
@@ -178,6 +182,7 @@ async function readStoredOfflinePlaylists(scope: string) {
     result?.storedPlaylists && result.storedPlaylists.expires > now,
   );
   const playlists = hasStoredPlaylists ? (result?.storedPlaylists?.items ?? []) : [];
+  const storedArtists = hasStoredPlaylists ? result?.storedPlaylists?.artists : undefined;
   const songs = (result?.storedSongs ?? []).flatMap(({ song, expires }) =>
     expires > now ? [song] : [],
   );
@@ -185,10 +190,21 @@ async function readStoredOfflinePlaylists(scope: string) {
     songs,
     playlists.map(({ id }) => id),
   );
+  const artistCounts = new Map<string, number>();
+  for (const song of songs) {
+    if (song.artist) {
+      artistCounts.set(song.artist, (artistCounts.get(song.artist) ?? 0) + 1);
+    }
+  }
+  const offlineArtists = sortArtistSummaries(
+    [...artistCounts.entries()].map(([name, songCount]) => ({ name, songCount })),
+  );
   return {
     hasData: hasStoredPlaylists || songs.length > 0,
+    cachedArtists: storedArtists ? sortArtistSummaries(storedArtists) : offlineArtists,
     summary: {
       items: playlists.map((item) => ({ ...item, songCount: counts[item.id] ?? 0 })),
+      artists: offlineArtists,
       allCount: counts.all ?? 0,
       defaultCount: counts.default ?? 0,
     },
@@ -202,8 +218,8 @@ export async function readOfflinePlaylists(scope: string): Promise<PlaylistSumma
 export async function readCachedOfflinePlaylists(
   scope: string,
 ): Promise<PlaylistSummary | undefined> {
-  const { hasData, summary } = await readStoredOfflinePlaylists(scope);
-  return hasData ? summary : undefined;
+  const { hasData, cachedArtists, summary } = await readStoredOfflinePlaylists(scope);
+  return hasData ? { ...summary, artists: cachedArtists } : undefined;
 }
 
 export async function readOfflineSong(scope: string, id: string) {
@@ -223,7 +239,7 @@ export async function readOfflineSongIds(scope: string) {
 
 export async function readOfflineSongs(
   scope: string,
-  filters: { q?: string; playlist?: string } = {},
+  filters: Partial<LibrarySongFilters> = {},
 ) {
   const entries = await withOfflineStore(scope, "readonly", (store) =>
     idbResult<StoredSong[]>(store.getAll(scopedKeys(songKey(scope, "")))),
@@ -238,6 +254,7 @@ export async function readOfflineSongs(
           (filters.playlist === "default"
             ? !song.playlistIds.length
             : song.playlistIds.includes(filters.playlist))) &&
+        (!filters.artist || song.artist === filters.artist) &&
         (!term || matchesLibrarySearch(song, term)),
     )
     .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
@@ -245,7 +262,7 @@ export async function readOfflineSongs(
 
 export async function readOfflineSongPage(
   scope: string,
-  filters: { q: string; playlist: string },
+  filters: LibrarySongFilters,
   cursor?: string,
 ): Promise<SongPage> {
   const songs = await readOfflineSongs(scope, filters);

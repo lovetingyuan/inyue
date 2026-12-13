@@ -27,8 +27,20 @@ export interface Playlist {
   songCount?: number;
 }
 
+export interface ArtistSummary {
+  name: string;
+  songCount: number;
+}
+
+export interface LibrarySongFilters {
+  playlist: string;
+  artist: string;
+  q: string;
+}
+
 export interface PlaylistSummary {
   items: Playlist[];
+  artists: ArtistSummary[];
   allCount: number;
   defaultCount: number;
 }

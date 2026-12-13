@@ -54,7 +54,7 @@ const gridStylesByLayout = {
 const library = useLibraryStore();
 const app = useAppStore();
 const player = usePlayerStore();
-const { playlist, term } = storeToRefs(library);
+const { playlist, artist, term } = storeToRefs(library);
 const { current, playing, loading: playbackLoading } = storeToRefs(player);
 const router = useRouter();
 const showLibrary = computed(() => router.currentRoute.value.path === "/");
@@ -78,7 +78,7 @@ const gridLayout = computed(() => (app.songLayout === "list" ? undefined : app.s
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
     gridLayout.value ? "grid" : "list",
-    term.value ? undefined : library.getSongCount(playlist.value),
+    term.value ? undefined : library.getSongCount(playlist.value, artist.value),
   ),
 );
 const { isLoading: loading } = songQuery;
@@ -105,13 +105,18 @@ const { share: shareSong, isSharing } = useSongShare({ fallbackDownload: downloa
 const title = computed(() =>
   term.value
     ? "搜索结果"
-    : playlist.value === "default"
-      ? "默认歌单"
-      : (playlists.value.find((item) => item.id === playlist.value)?.name ?? "所有歌曲"),
+    : artist.value
+      ? artist.value
+      : playlist.value === "default"
+        ? "默认歌单"
+        : (playlists.value.find((item) => item.id === playlist.value)?.name ?? "所有歌曲"),
 );
 const playlistCoverUrl = computed(() => {
+  if (term.value || artist.value) {
+    return undefined;
+  }
   const id = playlists.value.find((item) => item.id === playlist.value)?.coverId;
-  return id && !term.value ? coverUrls.value[id] : undefined;
+  return id ? coverUrls.value[id] : undefined;
 });
 
 async function reloadLibrary() {
@@ -139,7 +144,7 @@ const pullRefreshDisabled = computed(
     ((loading.value || checkingCache.value) && !songs.value.length && !refreshing.value),
 );
 
-watch([playlist, term, () => app.offline], () => {
+watch([playlist, artist, term, () => app.offline], () => {
   pullToRefresh.value?.reset();
 });
 watch(showLibrary, (visible) => {
@@ -202,7 +207,7 @@ async function playFirst() {
         class="mx-4 mt-1 mb-2 flex shrink-0 items-center gap-3 rounded-box bg-linear-to-br from-primary/17 to-base-200/55 p-2 sm:mx-6 sm:gap-4 sm:p-3 md:mt-0"
       >
         <img
-          v-if="!term && !playlist"
+          v-if="!term && !playlist && !artist"
           src="/assets/icon/inyue.svg"
           width="56"
           height="56"
@@ -339,7 +344,7 @@ async function playFirst() {
           />
           <p v-if="app.offline">没有符合条件的已缓存歌曲</p>
           <p v-else-if="term">没有匹配的歌曲</p>
-          <p v-else>{{ playlist ? "这个歌单还没有歌曲" : "暂无歌曲" }}</p>
+          <p v-else>{{ artist ? "这位歌手还没有歌曲" : playlist ? "这个歌单还没有歌曲" : "暂无歌曲" }}</p>
           <!-- <NuxtLink v-if="!term" to="/songs/new" class="btn btn-ghost btn-sm text-primary"
             >新增歌曲</NuxtLink
           > -->

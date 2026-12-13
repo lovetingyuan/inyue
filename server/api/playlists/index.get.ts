@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery, setResponseHeader } from "h3";
 import { requireAccountSession } from "~~/server/utils/account-session";
 import { and, eq, notExists, sql } from "drizzle-orm";
+import { sortArtistSummaries } from "~~/shared/library-search";
 import { offlineOwnerHeader } from "~~/shared/offline-library";
 import { memberships, playlists, songs } from "../../database/library-schema";
 import { libraryDatabase } from "../../utils/library";
@@ -36,9 +37,24 @@ export default defineEventHandler(async (event) => {
       })
       .from(songs)
       .where(eq(songs.ownerId, user.id));
-    const [rows, [counts]] = await db.batch([playlistRowsQuery, songCountsQuery]);
+    const artistRowsQuery = db
+      .select({
+        name: songs.artist,
+        songCount: sql<number>`count(*)`,
+      })
+      .from(songs)
+      .where(eq(songs.ownerId, user.id))
+      .groupBy(songs.artist);
+    const [rows, [counts], artistRows] = await db.batch([
+      playlistRowsQuery,
+      songCountsQuery,
+      artistRowsQuery,
+    ]);
     return {
       items: rows.map((row) => ({ ...row, songCount: Number(row.songCount ?? 0) })),
+      artists: sortArtistSummaries(
+        artistRows.map((row) => ({ name: row.name, songCount: Number(row.songCount ?? 0) })),
+      ),
       allCount: Number(counts?.allCount ?? 0),
       defaultCount: Number(counts?.defaultCount ?? 0),
     };

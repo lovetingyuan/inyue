@@ -1,4 +1,10 @@
-import type { SongSummary } from "./types/library";
+import type { ArtistSummary, SongSummary } from "./types/library";
+
+export function sortArtistSummaries(items: readonly ArtistSummary[]): ArtistSummary[] {
+  return [...items]
+    .filter((item) => item.name.length > 0 && item.songCount > 0)
+    .sort((a, b) => b.songCount - a.songCount || a.name.localeCompare(b.name, "zh-CN"));
+}
 
 export function normalizeLibrarySearch(query: string) {
   return query.trim().slice(0, 250).normalize("NFC").toLowerCase();
