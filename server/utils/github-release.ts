@@ -29,7 +29,6 @@ interface ParsedApkAsset {
 }
 
 let cachedRelease: CachedRelease | undefined;
-let inflightFetch: Promise<AppReleaseInfo | null> | undefined;
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -230,6 +229,7 @@ async function fetchText(url: string): Promise<string | null> {
     signal: AbortSignal.timeout(requestTimeoutMs),
   });
   if (!response.ok) {
+    await response.body?.cancel();
     return null;
   }
   return response.text();
@@ -246,6 +246,7 @@ async function fetchLatestReleaseFromGitHub(): Promise<AppReleaseInfo | null> {
   const tag =
     (redirectLocation ? extractTagFromReleaseUrl(redirectLocation) : null) ??
     (latestResponse.ok ? extractTagFromReleaseUrl(latestResponse.url) : null);
+  await latestResponse.body?.cancel();
 
   if (!tag) {
     return null;
@@ -288,28 +289,21 @@ export async function getLatestGitHubRelease(): Promise<AppReleaseInfo | null> {
   if (cachedRelease && cachedRelease.expiresAt > now) {
     return cachedRelease.value;
   }
-  if (!inflightFetch) {
-    inflightFetch = fetchLatestReleaseFromGitHub()
-      .then((release) => {
-        cachedRelease = {
-          value: release,
-          expiresAt: Date.now() + (release?.apkUrl ? cacheHitTtlMs : cacheMissTtlMs),
-        };
-        return release;
-      })
-      .catch(() => {
-        if (cachedRelease) {
-          cachedRelease = {
-            value: cachedRelease.value,
-            expiresAt: Date.now() + cacheMissTtlMs,
-          };
-          return cachedRelease.value;
-        }
-        return null;
-      })
-      .finally(() => {
-        inflightFetch = undefined;
-      });
+  try {
+    const release = await fetchLatestReleaseFromGitHub();
+    cachedRelease = {
+      value: release,
+      expiresAt: Date.now() + (release?.apkUrl ? cacheHitTtlMs : cacheMissTtlMs),
+    };
+    return release;
+  } catch {
+    if (cachedRelease) {
+      cachedRelease = {
+        value: cachedRelease.value,
+        expiresAt: Date.now() + cacheMissTtlMs,
+      };
+      return cachedRelease.value;
+    }
+    return null;
   }
-  return inflightFetch;
 }

@@ -5,27 +5,23 @@ import { session, user } from "../database/auth-schema";
 
 const encoder = new TextEncoder();
 let cachedSecret = "";
-let cachedKey: Promise<CryptoKey> | undefined;
+let cachedKey: CryptoKey | undefined;
 
-function mediaKey(secret: string) {
+async function mediaKey(secret: string) {
   if (secret.length < 32) {
     throw createError({ statusCode: 503, statusMessage: "Media signing is not configured" });
   }
   if (cachedKey && cachedSecret === secret) {
     return cachedKey;
   }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
   cachedSecret = secret;
-  const key = crypto.subtle
-    .importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
-      "sign",
-      "verify",
-    ])
-    .catch((error: unknown) => {
-      if (cachedKey === key) {
-        cachedKey = undefined;
-      }
-      throw error;
-    });
   cachedKey = key;
   return key;
 }
