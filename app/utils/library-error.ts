@@ -11,6 +11,7 @@ const messages: Record<string, string> = {
   UNSUPPORTED_COVER: "封面仅支持 JPEG、PNG 和 WebP。",
   UNSUPPORTED_LYRICS: "请选择包含时间轴的有效 LRC 歌词文件。",
   SONG_NOT_FOUND: "歌曲已不存在。",
+  ARTIST_NOT_FOUND: "歌手已不存在。",
   PLAYLIST_NOT_FOUND: "歌单已不存在。",
   PLAYLIST_NAME_TAKEN: "歌单名称已存在。",
   PLAYLIST_ORDER_TARGET_NOT_FOUND: "目标歌单已不存在，请重新选择。",

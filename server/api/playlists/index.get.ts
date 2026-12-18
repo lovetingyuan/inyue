@@ -3,7 +3,7 @@ import { requireAccountSession } from "~~/server/utils/account-session";
 import { and, eq, notExists, sql } from "drizzle-orm";
 import { sortArtistSummaries } from "~~/shared/library-search";
 import { offlineOwnerHeader } from "~~/shared/offline-library";
-import { memberships, playlists, songs } from "../../database/library-schema";
+import { favoriteArtists, memberships, playlists, songs } from "../../database/library-schema";
 import { libraryDatabase } from "../../utils/library";
 import { playlistFields, playlistOrderBy } from "../../utils/library-playlists";
 
@@ -41,8 +41,13 @@ export default defineEventHandler(async (event) => {
       .select({
         name: songs.artist,
         songCount: sql<number>`count(*)`,
+        favoritedAt: sql<number | null>`max(${favoriteArtists.favoritedAt})`,
       })
       .from(songs)
+      .leftJoin(
+        favoriteArtists,
+        and(eq(favoriteArtists.ownerId, user.id), eq(favoriteArtists.artist, songs.artist)),
+      )
       .where(eq(songs.ownerId, user.id))
       .groupBy(songs.artist);
     const [rows, [counts], artistRows] = await db.batch([
@@ -53,7 +58,14 @@ export default defineEventHandler(async (event) => {
     return {
       items: rows.map((row) => ({ ...row, songCount: Number(row.songCount ?? 0) })),
       artists: sortArtistSummaries(
-        artistRows.map((row) => ({ name: row.name, songCount: Number(row.songCount ?? 0) })),
+        artistRows.map((row) => ({
+          name: row.name,
+          songCount: Number(row.songCount ?? 0),
+          favoritedAt:
+            row.favoritedAt === null || row.favoritedAt === undefined
+              ? null
+              : Number(row.favoritedAt),
+        })),
       ),
       allCount: Number(counts?.allCount ?? 0),
       defaultCount: Number(counts?.defaultCount ?? 0),

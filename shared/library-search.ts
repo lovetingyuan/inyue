@@ -3,7 +3,12 @@ import type { ArtistSummary, SongSummary } from "./types/library";
 export function sortArtistSummaries(items: readonly ArtistSummary[]): ArtistSummary[] {
   return [...items]
     .filter((item) => item.name.length > 0 && item.songCount > 0)
-    .sort((a, b) => b.songCount - a.songCount || a.name.localeCompare(b.name, "zh-CN"));
+    .sort(
+      (a, b) =>
+        (b.favoritedAt ?? 0) - (a.favoritedAt ?? 0) ||
+        b.songCount - a.songCount ||
+        a.name.localeCompare(b.name, "zh-CN"),
+    );
 }
 
 export function normalizeLibrarySearch(query: string) {

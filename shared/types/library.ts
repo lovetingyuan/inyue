@@ -30,6 +30,12 @@ export interface Playlist {
 export interface ArtistSummary {
   name: string;
   songCount: number;
+  favoritedAt?: number | null;
+}
+
+export interface ArtistFavoriteResult {
+  name: string;
+  favoritedAt: number | null;
 }
 
 export interface LibrarySongFilters {

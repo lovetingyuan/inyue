@@ -1,10 +1,12 @@
 import { libraryError, libraryErrorCode } from "~/utils/library-error";
+import { useAppStore } from "~/stores/app";
 import { useSessionStore } from "~/stores/session";
 import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
 import { useMusicApi } from "~/composables/useMusicApi";
 import { useMutation, useQueryCache } from "@pinia/colada";
 import type {
+  ArtistFavoriteResult,
   Playlist,
   PlaylistSummary,
   Song,
@@ -38,16 +40,19 @@ function adjustPlaylistSummaryCounts(
   });
   let nextArtists = current.artists;
   if (artistDelta?.name && artistDelta.delta) {
-    const counts = new Map(current.artists.map((item) => [item.name, item.songCount]));
-    const count = Math.max(0, (counts.get(artistDelta.name) ?? 0) + artistDelta.delta);
+    const byName = new Map(current.artists.map((item) => [item.name, item]));
+    const existing = byName.get(artistDelta.name);
+    const count = Math.max(0, (existing?.songCount ?? 0) + artistDelta.delta);
     if (count > 0) {
-      counts.set(artistDelta.name, count);
+      byName.set(artistDelta.name, {
+        name: artistDelta.name,
+        songCount: count,
+        favoritedAt: existing?.favoritedAt ?? null,
+      });
     } else {
-      counts.delete(artistDelta.name);
+      byName.delete(artistDelta.name);
     }
-    nextArtists = sortArtistSummaries(
-      [...counts.entries()].map(([name, songCount]) => ({ name, songCount })),
-    );
+    nextArtists = sortArtistSummaries([...byName.values()]);
   }
   queryCache.setQueryData<PlaylistSummary>(key, {
     items: nextItems,
@@ -308,4 +313,138 @@ export function useSongMembershipSave() {
       ]);
     },
   });
+}
+
+function updateArtistFavoritedAt(
+  summary: PlaylistSummary,
+  name: string,
+  favoritedAt: number | null,
+): PlaylistSummary {
+  let matched = false;
+  const artists = summary.artists.map((artist) => {
+    if (artist.name !== name) {
+      return artist;
+    }
+    matched = true;
+    return { ...artist, favoritedAt };
+  });
+  return matched ? { ...summary, artists: sortArtistSummaries(artists) } : summary;
+}
+
+export function useArtistFavoriteToggle() {
+  const { request } = useMusicApi();
+  const queryCache = useQueryCache();
+  const app = useAppStore();
+  const session = useSessionStore();
+  const library = useLibraryStore();
+  const desired = new Map<string, boolean>();
+  const rollback = new Map<string, number | null>();
+  const running = new Set<string>();
+
+  function currentSummary(userId: string) {
+    return (
+      queryCache.getQueryData<PlaylistSummary>(libraryKeys.playlists(userId)) ??
+      (session.offlineScope && library.cachedPlaylists?.scope === session.offlineScope
+        ? library.cachedPlaylists.summary
+        : undefined)
+    );
+  }
+
+  function applyFavoritedAt(userId: string, name: string, favoritedAt: number | null) {
+    const key = libraryKeys.playlists(userId);
+    const live = queryCache.getQueryData<PlaylistSummary>(key);
+    let updated: PlaylistSummary | undefined;
+    if (live) {
+      updated = updateArtistFavoritedAt(live, name, favoritedAt);
+      queryCache.setQueryData(key, updated);
+    }
+    if (session.offlineScope && library.cachedPlaylists?.scope === session.offlineScope) {
+      const nextCached = updateArtistFavoritedAt(library.cachedPlaylists.summary, name, favoritedAt);
+      library.cachedPlaylists = { scope: session.offlineScope, summary: nextCached };
+      updated ??= nextCached;
+    }
+    return updated;
+  }
+
+  async function syncArtist(syncKey: string, userId: string, generation: number, name: string) {
+    running.add(syncKey);
+    try {
+      while (desired.has(syncKey)) {
+        const nextFavorite = desired.get(syncKey);
+        desired.delete(syncKey);
+        if (nextFavorite === undefined || session.generation !== generation) {
+          break;
+        }
+        try {
+          const { _data } = await request<ArtistFavoriteResult>("/api/artists/favorite", {
+            method: "PUT",
+            body: { name, favorite: nextFavorite },
+          });
+          if (session.generation !== generation) {
+            break;
+          }
+          const committed = _data ? _data.favoritedAt : nextFavorite ? Date.now() : null;
+          rollback.set(syncKey, committed);
+          if (!desired.has(syncKey)) {
+            const updated = applyFavoritedAt(userId, name, committed);
+            const scope = session.offlineScope;
+            if (scope && updated) {
+              const { saveOfflinePlaylists } = await import("~/utils/offline-library");
+              await saveOfflinePlaylists(scope, updated.items, updated.artists).catch(
+                () => undefined,
+              );
+            }
+          }
+        } catch (cause) {
+          if (session.generation !== generation) {
+            break;
+          }
+          if (!desired.has(syncKey)) {
+            const previous = rollback.get(syncKey) ?? null;
+            applyFavoritedAt(userId, name, previous);
+            app.showToast(libraryError(cause), { tone: "error" });
+            if (libraryErrorCode(cause) === "ARTIST_NOT_FOUND") {
+              void queryCache.invalidateQueries({
+                key: libraryKeys.playlists(userId),
+                exact: true,
+              });
+            }
+          }
+        }
+      }
+    } finally {
+      running.delete(syncKey);
+      if (!desired.has(syncKey)) {
+        rollback.delete(syncKey);
+      }
+    }
+  }
+
+  function toggle(name: string, favorite: boolean) {
+    if (app.offline || !session.userId || !name) {
+      return;
+    }
+    const userId = session.userId;
+    const generation = session.generation;
+    const syncKey = `${generation}:${name}`;
+    const summary = currentSummary(userId);
+    const artists = summary?.artists ?? [];
+    const existing = artists.find((artist) => artist.name === name);
+    if (!rollback.has(syncKey)) {
+      rollback.set(syncKey, existing?.favoritedAt ?? null);
+    }
+    const latestFavoritedAt = artists.reduce(
+      (max, artist) => Math.max(max, artist.favoritedAt ?? 0),
+      0,
+    );
+    const optimisticFavoritedAt = favorite ? Math.max(Date.now(), latestFavoritedAt + 1) : null;
+    queryCache.cancelQueries({ key: libraryKeys.playlists(userId), exact: true });
+    applyFavoritedAt(userId, name, optimisticFavoritedAt);
+    desired.set(syncKey, favorite);
+    if (!running.has(syncKey)) {
+      void syncArtist(syncKey, userId, generation, name);
+    }
+  }
+
+  return { toggle };
 }

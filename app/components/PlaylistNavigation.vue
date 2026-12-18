@@ -2,15 +2,19 @@
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
 import { usePlaylistState } from "~/composables/useLibraryQueries";
+import { useArtistFavoriteToggle } from "~/composables/useLibraryMutations";
 import MusicArtwork from "~/components/MusicArtwork.vue";
-import { computed, ref, useId, useTemplateRef } from "vue";
+import { TransitionGroup, computed, ref, useId, useTemplateRef } from "vue";
 import { useRouter } from "#app";
-import { Ellipsis, ListMusic, Music, Plus } from "@lucide/vue";
-import type { Playlist } from "~~/shared/types/library";
+import { Ellipsis, Heart, ListMusic, Music, Plus } from "@lucide/vue";
+import type { ArtistSummary, Playlist } from "~~/shared/types/library";
+
+defineOptions({ name: "PlaylistNavigation" });
 
 type NavigationTab = "playlists" | "artists";
 
 const { playlists, artists, allCount, defaultCount, covers } = usePlaylistState();
+const { toggle: toggleArtistFavorite } = useArtistFavoriteToggle();
 const app = useAppStore();
 const library = useLibraryStore();
 const router = useRouter();
@@ -59,6 +63,10 @@ async function selectArtist(name: string) {
   }
   library.selectArtist(name);
   app.drawerOpen = false;
+}
+
+function handleArtistFavorite(item: ArtistSummary) {
+  toggleArtistFavorite(item.name, !item.favoritedAt);
 }
 </script>
 
@@ -142,11 +150,12 @@ async function selectArtist(name: string) {
       :id="playlistsPanelId"
       role="tabpanel"
       :aria-labelledby="playlistsTabId"
-      class="grid min-h-0 flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-contain px-3 pb-3"
+      class="grid min-h-0 flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-contain px-3 pb-3 [--list-enter-y:0.375rem]"
     >
       <button
         type="button"
-        class="btn btn-ghost justify-start gap-3 border-transparent px-3 font-medium"
+        class="list-item-enter btn btn-ghost justify-start gap-3 border-transparent px-3 font-medium"
+        :style="{ '--i': 0 }"
         :class="
           selectedPlaylist === 'default'
             ? 'bg-primary/10 text-primary'
@@ -167,9 +176,10 @@ async function selectArtist(name: string) {
         </span>
       </button>
       <div
-        v-for="item in playlists"
+        v-for="(item, index) in playlists"
         :key="item.id"
-        class="flex items-center rounded-field transition-colors duration-200 pointer-coarse:duration-100"
+        class="list-item-enter flex items-center rounded-field transition-colors duration-200 pointer-coarse:duration-100"
+        :style="{ '--i': index + 1 }"
         :class="
           selectedPlaylist === item.id
             ? 'bg-primary/10 text-primary'
@@ -212,27 +222,59 @@ async function selectArtist(name: string) {
       :id="artistsPanelId"
       role="tabpanel"
       :aria-labelledby="artistsTabId"
-      class="grid min-h-0 flex-1 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-contain px-3 pb-3"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3"
     >
-      <button
-        v-for="item in artists"
-        :key="item.name"
-        type="button"
-        class="btn btn-ghost justify-start border-transparent px-3 font-medium"
-        :class="
-          selectedArtist === item.name
-            ? 'bg-primary/10 text-primary'
-            : 'hover:bg-base-content/5 active:bg-base-content/10'
-        "
-        :title="item.name"
-        :aria-current="selectedArtist === item.name ? 'true' : undefined"
-        @click="selectArtist(item.name)"
+      <TransitionGroup
+        v-if="artists.length"
+        tag="ul"
+        move-class="transition-transform! duration-200 ease-out"
+        class="grid grid-cols-1 content-start gap-1 [--list-enter-y:0.375rem]"
       >
-        <span class="min-w-0 truncate">{{ item.name }}</span>
-      </button>
-      <p v-if="!artists.length" class="px-3 py-6 text-center text-xs text-base-content/60">
-        暂无歌手
-      </p>
+        <li
+          v-for="(item, index) in artists"
+          :key="item.name"
+          class="list-item-enter flex items-center rounded-field transition-colors duration-200 pointer-coarse:duration-100"
+          :style="{ '--i': index }"
+          :class="
+            selectedArtist === item.name
+              ? 'bg-primary/10 text-primary'
+              : 'hover:bg-base-content/5 has-[>:first-child:active]:bg-base-content/10 has-[>:first-child:active]:duration-0'
+          "
+        >
+          <button
+            type="button"
+            class="btn btn-ghost min-w-0 flex-1 justify-start border-transparent bg-transparent pr-1 pl-3 font-medium text-current"
+            :title="item.name"
+            :aria-current="selectedArtist === item.name ? 'true' : undefined"
+            @click="selectArtist(item.name)"
+          >
+            <span class="min-w-0 truncate">{{ item.name }}</span>
+          </button>
+          <button
+            v-if="!app.offline || Boolean(item.favoritedAt)"
+            type="button"
+            class="btn btn-ghost btn-circle btn-sm mr-1 shrink-0 border-transparent bg-transparent active:bg-base-content/10 disabled:bg-transparent"
+            :class="
+              item.favoritedAt
+                ? 'text-favorite disabled:text-favorite disabled:opacity-100'
+                : 'text-base-content/45 hover:text-favorite'
+            "
+            :aria-label="`喜爱 ${item.name}`"
+            :aria-pressed="Boolean(item.favoritedAt)"
+            :disabled="app.offline"
+            @click="handleArtistFavorite(item)"
+          >
+            <Heart
+              class="size-4 shrink-0 transition-transform duration-150"
+              :class="item.favoritedAt ? 'scale-105' : 'scale-100'"
+              :stroke-width="1.8"
+              :fill="item.favoritedAt ? 'currentColor' : 'none'"
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+      </TransitionGroup>
+      <p v-else class="px-3 py-6 text-center text-xs text-base-content/60">暂无歌手</p>
     </div>
   </div>
 </template>

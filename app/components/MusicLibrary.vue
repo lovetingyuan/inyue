@@ -75,6 +75,16 @@ const firstPlayable = computed(() =>
   songs.value.find((song) => !app.offline || offlineAudio.value?.has(song.id)),
 );
 const gridLayout = computed(() => (app.songLayout === "list" ? undefined : app.songLayout));
+const songListKey = computed(() =>
+  JSON.stringify([playlist.value, artist.value, term.value, app.offline, app.songLayout]),
+);
+const songStaggerIndices = computed(() => {
+  const pages = songQuery.data.value?.pages;
+  if (!pages || pages.length <= 1) {
+    return undefined;
+  }
+  return pages.flatMap((page) => page.items.map((_, index) => index));
+});
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
     gridLayout.value ? "grid" : "list",
@@ -352,10 +362,17 @@ async function playFirst() {
           > -->
         </div>
         <div v-if="songs.length" :aria-busy="songsSyncing || undefined">
-          <ul v-if="gridLayout" class="grid" :class="gridStylesByLayout[gridLayout].container">
+          <ul
+            v-if="gridLayout"
+            :key="songListKey"
+            class="grid [--list-enter-step:22ms] [--list-enter-max-delay:330ms]"
+            :class="gridStylesByLayout[gridLayout].container"
+          >
             <SongGridItem
-              v-for="song in songs"
+              v-for="(song, index) in songs"
               :key="song.id"
+              class="list-item-enter"
+              :style="{ '--i': songStaggerIndices?.[index] ?? index }"
               :layout="gridLayout"
               :song="song"
               :cover-url="song.coverId ? coverUrls[song.coverId] : undefined"
@@ -375,11 +392,12 @@ async function playFirst() {
               @delete="songManagement?.openDelete($event)"
             />
           </ul>
-          <ul v-else class="grid grid-cols-1 gap-1">
+          <ul v-else :key="songListKey" class="grid grid-cols-1 gap-1">
             <li
               v-for="(song, index) in songs"
               :key="song.id"
-              class="flex items-center gap-1 rounded-field"
+              class="list-item-enter flex items-center gap-1 rounded-field"
+              :style="{ '--i': songStaggerIndices?.[index] ?? index }"
               :class="current?.id === song.id ? 'bg-primary/8' : 'hover:bg-base-200/70'"
             >
               <button

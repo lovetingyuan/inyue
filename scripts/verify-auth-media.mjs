@@ -386,6 +386,42 @@ test("Worker auth, library, media and migrations", async (t) => {
     204,
   );
   assert.ok((await defaultSongIds()).includes(song.id));
+  await check(
+    await call("/api/artists/favorite", {
+      method: "PUT",
+      headers: second,
+      body: { name: "Integration", favorite: true },
+    }),
+    404,
+  );
+  const favorited = await (
+    await check(
+      await call("/api/artists/favorite", {
+        method: "PUT",
+        headers: first,
+        body: { name: "Integration", favorite: true },
+      }),
+      200,
+    )
+  ).json();
+  assert.equal(favorited.name, "Integration");
+  assert.ok(typeof favorited.favoritedAt === "number" && favorited.favoritedAt > 0);
+  const summaryWithFav = await (
+    await check(await call("/api/playlists?summary=true", { headers: first }), 200)
+  ).json();
+  assert.equal(summaryWithFav.artists[0]?.name, "Integration");
+  assert.equal(summaryWithFav.artists[0]?.favoritedAt, favorited.favoritedAt);
+  const unfavorited = await (
+    await check(
+      await call("/api/artists/favorite", {
+        method: "PUT",
+        headers: first,
+        body: { name: "Integration", favorite: false },
+      }),
+      200,
+    )
+  ).json();
+  assert.equal(unfavorited.favoritedAt, null);
   await check(await call(`/api/media/${song.audioId}`, { headers: second, method: "HEAD" }), 404);
   const lookup = await (
     await check(

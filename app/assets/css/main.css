@@ -27,6 +27,7 @@
   --color-artwork-label: #bbd3c8;
   --color-artwork-spindle: #2b5d4a;
   --color-google-icon-background: #fff;
+  --color-favorite: #dc3f4d;
 }
 
 @plugin "daisyui/theme" {
@@ -260,6 +261,7 @@
     --color-artwork-groove: color-mix(in oklch, #687470 36%, var(--theme-primary) 64%);
     --color-artwork-label: color-mix(in oklch, #f4f7f5 72%, var(--theme-primary) 28%);
     --color-artwork-spindle: color-mix(in oklch, #2c3330 40%, var(--theme-primary) 60%);
+    --color-favorite: #dc3f4d;
   }
 
   html:root[data-theme="dark"],
@@ -284,6 +286,7 @@
     --color-artwork-groove: color-mix(in oklch, #1f2325 56%, var(--theme-dark-primary) 44%);
     --color-artwork-label: color-mix(in oklch, #232628 20%, var(--theme-dark-primary) 80%);
     --color-artwork-spindle: color-mix(in oklch, #15181a 72%, var(--theme-dark-primary) 28%);
+    --color-favorite: #f26470;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -309,6 +312,7 @@
       --color-artwork-groove: color-mix(in oklch, #1f2325 56%, var(--theme-dark-primary) 44%);
       --color-artwork-label: color-mix(in oklch, #232628 20%, var(--theme-dark-primary) 80%);
       --color-artwork-spindle: color-mix(in oklch, #15181a 72%, var(--theme-dark-primary) 28%);
+      --color-favorite: #f26470;
     }
   }
 }
@@ -994,7 +998,32 @@ html[data-vt-route="scoped"] [data-vt-route-drawer] {
   }
 }
 
+@keyframes list-item-enter {
+  from {
+    opacity: 0;
+    translate: 0 var(--list-enter-y, 0.5rem);
+  }
+}
+
 @layer utilities {
+  .list-item-enter {
+    animation: list-item-enter var(--list-enter-duration, 340ms) cubic-bezier(0.22, 1, 0.36, 1)
+      backwards;
+    animation-delay: min(
+      calc(var(--i, 0) * var(--list-enter-step, 28ms)),
+      var(--list-enter-max-delay, 336ms)
+    );
+  }
+
+  @supports (animation-delay: calc(sibling-index() * 1ms)) {
+    .list-item-enter {
+      animation-delay: min(
+        calc(var(--i, calc(sibling-index() - 1)) * var(--list-enter-step, 28ms)),
+        var(--list-enter-max-delay, 336ms)
+      );
+    }
+  }
+
   html[data-native] .tooltip:not(.tooltip-open)::before,
   html[data-native] .tooltip:not(.tooltip-open)::after,
   html[data-native] .tooltip:not(.tooltip-open) > .tooltip-content {

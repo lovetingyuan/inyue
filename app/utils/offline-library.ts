@@ -190,6 +190,11 @@ async function readStoredOfflinePlaylists(scope: string) {
     songs,
     playlists.map(({ id }) => id),
   );
+  const favoriteByName = new Map(
+    (storedArtists ?? []).flatMap((artist) =>
+      artist.favoritedAt ? [[artist.name, artist.favoritedAt] as const] : [],
+    ),
+  );
   const artistCounts = new Map<string, number>();
   for (const song of songs) {
     if (song.artist) {
@@ -197,7 +202,11 @@ async function readStoredOfflinePlaylists(scope: string) {
     }
   }
   const offlineArtists = sortArtistSummaries(
-    [...artistCounts.entries()].map(([name, songCount]) => ({ name, songCount })),
+    [...artistCounts.entries()].map(([name, songCount]) => ({
+      name,
+      songCount,
+      favoritedAt: favoriteByName.get(name) ?? null,
+    })),
   );
   return {
     hasData: hasStoredPlaylists || songs.length > 0,

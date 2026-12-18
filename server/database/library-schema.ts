@@ -1,4 +1,11 @@
-import { integer, real, sqliteTable, sqliteView, text } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  sqliteView,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 export const files = sqliteTable("library_file", {
   id: text().primaryKey().notNull(),
@@ -47,3 +54,13 @@ export const memberships = sqliteTable("playlist_song", {
   playlistId: text("playlist_id").notNull(),
   songId: text("song_id").notNull(),
 });
+
+export const favoriteArtists = sqliteTable(
+  "favorite_artist",
+  {
+    ownerId: text("owner_id").notNull(),
+    artist: text().notNull(),
+    favoritedAt: integer("favorited_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.artist] })],
+);
