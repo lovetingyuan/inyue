@@ -43,7 +43,10 @@ const route = useRoute();
 const desktop = useMediaQuery("(min-width: 48rem)", { ssrWidth: 0 });
 const showMobileSearch = computed(() => route.path === "/");
 const showMobileHeader = computed(
-  () => route.name !== "settings" && (offline.value || route.path !== "/songs/new"),
+  () =>
+    route.name !== "settings" &&
+    route.name !== "now-playing" &&
+    (offline.value || route.path !== "/songs/new"),
 );
 const mobileSearchExpanded = computed(
   () => showMobileSearch.value && (searchOpen.value || Boolean(search.value || term.value)),

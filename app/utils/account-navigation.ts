@@ -2,6 +2,9 @@ export function libraryReturnPath(redirect: unknown) {
   if (redirect === "/settings" || redirect === "/settings/") {
     return "/settings";
   }
+  if (redirect === "/now-playing" || redirect === "/now-playing/") {
+    return "/now-playing";
+  }
   return redirect === "/songs/new" ? redirect : undefined;
 }
 

@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { useTimeoutFn } from "@vueuse/core";
 import { defineStore } from "pinia";
 import type { AppTheme } from "~/types/native-theme";
+import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
 import type { SongLayoutPreference } from "~/types/song-layout";
 import type { AppThemeColor } from "~/types/theme";
 import type { AppToastAction, AppToastMessage, AppToastTone } from "~/types/toast";
@@ -10,6 +11,10 @@ import { defaultThemeColor } from "~/utils/theme-colors";
 
 export const useAppStore = defineStore("app", () => {
   const drawerOpen = ref(false);
+  const nowPlayingTransition = ref<NowPlayingTransitionState>({
+    target: "none",
+    includeCover: false,
+  });
   const offline = ref(false);
   const theme = ref<AppTheme>("system");
   const themeColor = ref<AppThemeColor>(defaultThemeColor);
@@ -77,6 +82,7 @@ export const useAppStore = defineStore("app", () => {
 
   return {
     drawerOpen,
+    nowPlayingTransition,
     offline,
     native,
     theme,

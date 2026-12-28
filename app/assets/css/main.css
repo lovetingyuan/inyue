@@ -407,25 +407,25 @@ body {
   transition: none !important;
 }
 
-.modal[data-vt-active] .aura-dual,
-.modal[data-vt-active] .aura-dual::before,
-.modal[data-vt-active] .aura-dual::after {
+html[data-vt-now-playing] .aura-dual,
+html[data-vt-now-playing] .aura-dual::before,
+html[data-vt-now-playing] .aura-dual::after {
   animation-play-state: paused;
 }
 
-.modal[data-vt-active] .hover-3d {
+html[data-vt-now-playing] .hover-3d {
   filter: none !important;
   transition: none !important;
   pointer-events: none;
 }
 
-.modal[data-vt-active] .hover-3d > :first-child {
+html[data-vt-now-playing] .hover-3d > :first-child {
   transform: none !important;
   scale: none !important;
   transition: none !important;
 }
 
-.modal[data-vt-active] .hover-3d > :first-child::before {
+html[data-vt-now-playing] .hover-3d > :first-child::before {
   display: none !important;
 }
 
@@ -435,7 +435,7 @@ body {
   }
 }
 
-@keyframes now-playing-panel-open-mobile {
+@keyframes now-playing-panel-open {
   from {
     border-radius: var(--radius-box);
   }
@@ -445,7 +445,7 @@ body {
   }
 }
 
-@keyframes now-playing-panel-close-mobile {
+@keyframes now-playing-panel-close {
   from {
     border-radius: 0;
   }
@@ -466,7 +466,7 @@ body {
   }
 }
 
-@keyframes now-playing-dialog-content-in {
+@keyframes now-playing-page-content-in {
   0%,
   32% {
     opacity: 0;
@@ -498,6 +498,10 @@ html[data-vt-now-playing] [data-vt-now-playing-frame] {
   box-shadow: none !important;
 }
 
+html[data-vt-now-playing] [data-vt-route-toast] {
+  view-transition-name: route-toast;
+}
+
 @media (pointer: coarse) {
   html[data-vt-now-playing] {
     --vt-now-playing-duration: 480ms;
@@ -507,7 +511,7 @@ html[data-vt-now-playing] [data-vt-now-playing-frame] {
 html[data-vt-now-playing]::view-transition-image-pair(root),
 html[data-vt-now-playing]::view-transition-image-pair(now-playing-panel),
 html[data-vt-now-playing]::view-transition-image-pair(now-playing-player-content),
-html[data-vt-now-playing]::view-transition-image-pair(now-playing-dialog-content) {
+html[data-vt-now-playing]::view-transition-image-pair(now-playing-page-content) {
   isolation: auto;
 }
 
@@ -533,20 +537,11 @@ html[data-vt-now-playing]::view-transition-image-pair(now-playing-panel) {
 }
 
 html[data-vt-now-playing="open"]::view-transition-image-pair(now-playing-panel) {
-  animation: now-playing-panel-open-mobile var(--vt-now-playing-duration) var(--vt-now-playing-ease)
-    both;
+  animation: now-playing-panel-open var(--vt-now-playing-duration) var(--vt-now-playing-ease) both;
 }
 
 html[data-vt-now-playing="close"]::view-transition-image-pair(now-playing-panel) {
-  animation: now-playing-panel-close-mobile var(--vt-now-playing-duration)
-    var(--vt-now-playing-ease) both;
-}
-
-@media (width >= 40rem) {
-  html[data-vt-now-playing="open"]::view-transition-image-pair(now-playing-panel),
-  html[data-vt-now-playing="close"]::view-transition-image-pair(now-playing-panel) {
-    animation: none;
-  }
+  animation: now-playing-panel-close var(--vt-now-playing-duration) var(--vt-now-playing-ease) both;
 }
 
 html[data-vt-now-playing]::view-transition-old(now-playing-panel),
@@ -566,20 +561,20 @@ html[data-vt-now-playing]::view-transition-new(now-playing-panel) {
 }
 
 html[data-vt-now-playing]::view-transition-group(now-playing-player-content),
-html[data-vt-now-playing]::view-transition-group(now-playing-dialog-content) {
+html[data-vt-now-playing]::view-transition-group(now-playing-page-content) {
   z-index: 2;
   animation-duration: var(--vt-now-playing-duration);
   animation-timing-function: var(--vt-now-playing-ease);
 }
 
 html[data-vt-now-playing]::view-transition-old(now-playing-player-content):only-child,
-html[data-vt-now-playing]::view-transition-old(now-playing-dialog-content):only-child {
+html[data-vt-now-playing]::view-transition-old(now-playing-page-content):only-child {
   animation: now-playing-content-out var(--vt-now-playing-duration) ease-out both;
   mix-blend-mode: normal;
 }
 
-html[data-vt-now-playing]::view-transition-new(now-playing-dialog-content):only-child {
-  animation: now-playing-dialog-content-in var(--vt-now-playing-duration) var(--vt-now-playing-ease)
+html[data-vt-now-playing]::view-transition-new(now-playing-page-content):only-child {
+  animation: now-playing-page-content-in var(--vt-now-playing-duration) var(--vt-now-playing-ease)
     both;
   mix-blend-mode: normal;
 }
@@ -590,6 +585,20 @@ html[data-vt-now-playing]::view-transition-new(now-playing-player-content):only-
   mix-blend-mode: normal;
 }
 
+html[data-vt-now-playing]::view-transition-group(route-toast) {
+  z-index: 40;
+  animation: none;
+}
+
+html[data-vt-now-playing]::view-transition-old(route-toast) {
+  animation: none;
+  opacity: 0;
+}
+
+html[data-vt-now-playing]::view-transition-new(route-toast) {
+  animation: none;
+}
+
 html[data-vt-now-playing]::view-transition-group(now-playing-cover),
 html[data-vt-now-playing]::view-transition-group(now-playing-title),
 html[data-vt-now-playing]::view-transition-group(now-playing-artist),
@@ -598,7 +607,9 @@ html[data-vt-now-playing]::view-transition-group(now-playing-elapsed),
 html[data-vt-now-playing]::view-transition-group(now-playing-duration),
 html[data-vt-now-playing]::view-transition-group(now-playing-prev),
 html[data-vt-now-playing]::view-transition-group(now-playing-play),
-html[data-vt-now-playing]::view-transition-group(now-playing-next) {
+html[data-vt-now-playing]::view-transition-group(now-playing-next),
+html[data-vt-now-playing]::view-transition-group(now-playing-mute),
+html[data-vt-now-playing]::view-transition-group(now-playing-volume) {
   z-index: 3;
   animation-duration: var(--vt-now-playing-duration);
   animation-timing-function: var(--vt-now-playing-ease);
@@ -621,7 +632,11 @@ html[data-vt-now-playing]::view-transition-new(now-playing-prev),
 html[data-vt-now-playing]::view-transition-old(now-playing-play),
 html[data-vt-now-playing]::view-transition-new(now-playing-play),
 html[data-vt-now-playing]::view-transition-old(now-playing-next),
-html[data-vt-now-playing]::view-transition-new(now-playing-next) {
+html[data-vt-now-playing]::view-transition-new(now-playing-next),
+html[data-vt-now-playing]::view-transition-old(now-playing-mute),
+html[data-vt-now-playing]::view-transition-new(now-playing-mute),
+html[data-vt-now-playing]::view-transition-old(now-playing-volume),
+html[data-vt-now-playing]::view-transition-new(now-playing-volume) {
   animation-duration: var(--vt-now-playing-duration);
   animation-timing-function: var(--vt-now-playing-ease);
 }

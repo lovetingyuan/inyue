@@ -54,6 +54,8 @@ export const usePlayerStore = defineStore("player", () => {
   const sampledPosition = ref<number>();
   const mode = ref<PlaybackMode>("sequential");
   const volume = ref(1);
+  let lastAudibleVolume = 1;
+  const ready = ref(false);
   const playing = ref(false);
   const loading = ref(false);
   const error = ref("");
@@ -517,6 +519,16 @@ export const usePlayerStore = defineStore("player", () => {
       }
     },
     { flush: "sync" },
+  );
+
+  watch(
+    volume,
+    (value) => {
+      if (value > 0) {
+        lastAudibleVolume = value;
+      }
+    },
+    { immediate: true, flush: "sync" },
   );
 
   function storageKey(userId: string) {
@@ -1963,6 +1975,7 @@ export const usePlayerStore = defineStore("player", () => {
     }
     const shouldCancelSleepTimer = Boolean(owner || !userId);
     requestedOwner = userId;
+    ready.value = false;
     const generation = ++ownerRevision;
     selection?.abort();
     selection = undefined;
@@ -1995,6 +2008,10 @@ export const usePlayerStore = defineStore("player", () => {
         } catch {
           if (generation === ownerRevision) {
             playbackError();
+          }
+        } finally {
+          if (generation === ownerRevision) {
+            ready.value = true;
           }
         }
       }
@@ -2201,6 +2218,7 @@ export const usePlayerStore = defineStore("player", () => {
     position: computed(() => (pendingTrack.value ? 0 : (sampledPosition.value ?? position.value))),
     mode,
     volume,
+    ready,
     playing: computed(() => !pendingTrack.value && playing.value),
     loading: computed(() => Boolean(pendingTrack.value) || loading.value),
     error,
@@ -2214,6 +2232,7 @@ export const usePlayerStore = defineStore("player", () => {
     step: (direction: number) => run(() => step(direction)),
     seek: (time: number) => run(() => seek(time)),
     setVolume: (value: number) => run(() => setVolume(value)),
+    toggleMute: () => run(() => setVolume(volume.value === 0 ? lastAudibleVolume : 0)),
     setSleepTimerDuration,
     extendSleepTimer,
     cancelSleepTimer,

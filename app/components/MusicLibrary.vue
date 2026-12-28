@@ -3,6 +3,7 @@ import AsyncButton from "~/components/AsyncButton.vue";
 import { formatMusicTime } from "~/utils/format-music-time";
 import { libraryError } from "~/utils/library-error";
 import { resolveSkeletonCount } from "~/utils/song-count-cache";
+import { openSongDetailsDialogKey } from "~/utils/music-dialog";
 import { startSongPlayTransition } from "~/utils/song-play-transition";
 import { usePlayerStore } from "~/stores/player";
 import { useLibraryStore } from "~/stores/library";
@@ -18,7 +19,16 @@ import MusicArtwork from "~/components/MusicArtwork.vue";
 import LibraryPlayer from "~/components/LibraryPlayer.vue";
 import LibrarySearchInput from "~/components/LibrarySearchInput.vue";
 import PullToRefresh from "~/components/PullToRefresh.vue";
-import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, watchEffect } from "vue";
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  provide,
+  ref,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from "vue";
 import { useAsyncState } from "@vueuse/core";
 import { useRouter } from "#app";
 import { Check, CircleAlert, Music, Play, Search } from "@lucide/vue";
@@ -108,6 +118,7 @@ const error = computed(() => {
   return cause ? libraryError(cause) : "";
 });
 const songManagement = useTemplateRef("songManagement");
+provide(openSongDetailsDialogKey, (song, coverUrl) => songManagement.value?.open(song, coverUrl));
 const pullToRefresh = useTemplateRef("pullToRefresh");
 const refreshing = ref(false);
 const { download: downloadSong, isDownloading } = useSongDownload();
@@ -508,7 +519,7 @@ async function playFirst() {
       </PullToRefresh>
     </section>
     <slot />
-    <LibraryPlayer @details="(song, coverUrl) => songManagement?.open(song, coverUrl)" />
+    <LibraryPlayer />
     <SongManagementDialog ref="songManagement" :cover-urls="coverUrls" />
   </div>
 </template>

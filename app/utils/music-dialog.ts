@@ -1,6 +1,10 @@
 import type { InjectionKey } from "vue";
+import type { SongDetailsPreview } from "~~/shared/types/library";
 
 export const openAppUpdateDialogKey: InjectionKey<() => void> = Symbol("openAppUpdateDialog");
+export const openSongDetailsDialogKey: InjectionKey<
+  (song: SongDetailsPreview, coverUrl?: string) => void
+> = Symbol("openSongDetailsDialog");
 
 const dialogs: { element: HTMLDialogElement }[] = [];
 

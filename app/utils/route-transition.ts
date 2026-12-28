@@ -12,7 +12,13 @@ const libraryRouteDepth: Record<string, number> = {
   "/": 0,
   "/songs/new": 1,
   "/settings": 1,
+  "/now-playing": 2,
 };
+
+export interface RouteTransitionOptions {
+  canNowPlayingOpen?: boolean;
+  canNowPlayingClose?: boolean;
+}
 
 function normalizeRoutePath(path: string) {
   if (path.length > 1 && path.endsWith("/")) {
@@ -31,6 +37,7 @@ function resolveRouteDomain(route: RouteLocationNormalizedLoaded, normalizedPath
 export function resolveRouteTransitionPlan(
   to: RouteLocationNormalizedLoaded,
   from: RouteLocationNormalizedLoaded,
+  options?: RouteTransitionOptions,
 ): RouteTransitionPlan | undefined {
   if (to === from || from === START_LOCATION || to.matched.length === 0) {
     return undefined;
@@ -46,6 +53,19 @@ export function resolveRouteTransitionPlan(
   const fromDomain = resolveRouteDomain(from, fromPath);
   if (toDomain !== fromDomain) {
     return { type: "route-fade", scope: "root" };
+  }
+
+  if (toDomain === "library") {
+    if (toPath === "/now-playing") {
+      return options?.canNowPlayingOpen
+        ? { type: "now-playing-open", scope: "now-playing" }
+        : undefined;
+    }
+    if (fromPath === "/now-playing") {
+      return options?.canNowPlayingClose
+        ? { type: "now-playing-close", scope: "now-playing" }
+        : { type: "route-back", scope: "scoped" };
+    }
   }
 
   const depths = toDomain === "account" ? accountRouteDepth : libraryRouteDepth;
@@ -65,8 +85,7 @@ export function canStartRouteTransition() {
   return (
     typeof document !== "undefined" &&
     typeof document.startViewTransition === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    !document.documentElement.hasAttribute("data-vt-now-playing")
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
 

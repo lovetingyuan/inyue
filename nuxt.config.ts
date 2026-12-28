@@ -269,7 +269,7 @@ export default defineNuxtConfig({
           urlPattern: ({ request, sameOrigin, url }) =>
             sameOrigin &&
             request.mode === "navigate" &&
-            /^(?:\/|\/(?:login|register|forgot-password|reset-password|songs\/new|settings)\/?)$/.test(
+            /^(?:\/|\/(?:login|register|forgot-password|reset-password|songs\/new|settings|now-playing)\/?)$/.test(
               url.pathname,
             ),
           handler: "NetworkOnly",
@@ -377,6 +377,7 @@ export default defineNuxtConfig({
     "/reset-password": { headers: { "cache-control": "private, no-store" } },
     "/songs/new": { headers: { "cache-control": "private, no-store" } },
     "/settings": { headers: { "cache-control": "private, no-store" } },
+    "/now-playing": { headers: { "cache-control": "private, no-store" } },
     "/api/**": { headers: { "cache-control": "private, no-store" } },
   },
 

@@ -8,7 +8,7 @@ import type {
 const transitionNames: Record<NowPlayingTransitionSlot, string> = {
   panel: "now-playing-panel",
   playerContent: "now-playing-player-content",
-  dialogContent: "now-playing-dialog-content",
+  pageContent: "now-playing-page-content",
   cover: "now-playing-cover",
   title: "now-playing-title",
   artist: "now-playing-artist",
@@ -18,6 +18,8 @@ const transitionNames: Record<NowPlayingTransitionSlot, string> = {
   prev: "now-playing-prev",
   play: "now-playing-play",
   next: "now-playing-next",
+  mute: "now-playing-mute",
+  volume: "now-playing-volume",
 };
 
 export function getNowPlayingTransitionStyle(
@@ -49,13 +51,4 @@ export function waitForNowPlayingCoverReady(container: HTMLElement | null | unde
       clearTimeout(timer);
     }
   });
-}
-
-export function canStartNowPlayingTransition() {
-  return (
-    typeof document !== "undefined" &&
-    typeof document.startViewTransition === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    !document.documentElement.hasAttribute("data-vt-route")
-  );
 }

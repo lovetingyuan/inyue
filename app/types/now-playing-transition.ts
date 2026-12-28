@@ -1,9 +1,9 @@
-export type NowPlayingTransitionTarget = "none" | "player" | "dialog";
+export type NowPlayingTransitionTarget = "none" | "player" | "page";
 
 export type NowPlayingTransitionSlot =
   | "panel"
   | "playerContent"
-  | "dialogContent"
+  | "pageContent"
   | "cover"
   | "title"
   | "artist"
@@ -12,7 +12,9 @@ export type NowPlayingTransitionSlot =
   | "duration"
   | "prev"
   | "play"
-  | "next";
+  | "next"
+  | "mute"
+  | "volume";
 
 export interface NowPlayingTransitionState {
   target: NowPlayingTransitionTarget;

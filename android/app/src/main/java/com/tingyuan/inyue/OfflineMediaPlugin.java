@@ -63,6 +63,7 @@ public class OfflineMediaPlugin extends Plugin {
     private static final String KEY_TREE_URI = "tree_uri";
     private static final String KEY_KNOWN_TREES = "known_trees";
     private static final String NOMEDIA = ".nomedia";
+    private static final String EXPORT_DIRECTORY = Environment.DIRECTORY_DOWNLOADS + "/inYue";
     private static final long PRIVATE_QUOTA = 256L * 1024 * 1024;
     private static final long SHARE_TTL_MS = 30L * 60L * 1000L;
     private static final int SHARE_MAX_ENTRIES = 3;
@@ -350,7 +351,7 @@ public class OfflineMediaPlugin extends Plugin {
                     JSObject result = new JSObject();
                     result.put("canceled", false);
                     result.put("fileName", exportedName);
-                    result.put("directory", Environment.DIRECTORY_DOWNLOADS);
+                    result.put("directory", EXPORT_DIRECTORY);
                     call.resolve(result);
                     return;
                 }
@@ -465,6 +466,10 @@ public class OfflineMediaPlugin extends Plugin {
             return;
         }
         activity.runOnUiThread(() -> {
+            if (tryOpenDocumentDirectory(activity, EXPORT_DIRECTORY)) {
+                call.resolve();
+                return;
+            }
             try {
                 Intent downloadsIntent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
                 activity.startActivity(downloadsIntent);
@@ -473,20 +478,27 @@ public class OfflineMediaPlugin extends Plugin {
             } catch (ActivityNotFoundException | SecurityException ignored) {
                 // Fall back to opening the primary Download directory in DocumentsUI.
             }
-            try {
-                Uri downloadsUri = DocumentsContract.buildDocumentUri(
-                    "com.android.externalstorage.documents",
-                    "primary:" + Environment.DIRECTORY_DOWNLOADS
-                );
-                Intent folderIntent = new Intent(Intent.ACTION_VIEW);
-                folderIntent.setDataAndType(downloadsUri, DocumentsContract.Document.MIME_TYPE_DIR);
-                folderIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                activity.startActivity(folderIntent);
+            if (tryOpenDocumentDirectory(activity, Environment.DIRECTORY_DOWNLOADS)) {
                 call.resolve();
-            } catch (ActivityNotFoundException | SecurityException error) {
+            } else {
                 call.reject("无法打开下载目录");
             }
         });
+    }
+
+    private static boolean tryOpenDocumentDirectory(Activity activity, String relativePath) {
+        try {
+            Uri directoryUri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:" + relativePath
+            );
+            Intent folderIntent = new Intent(Intent.ACTION_VIEW);
+            folderIntent.setDataAndType(directoryUri, DocumentsContract.Document.MIME_TYPE_DIR);
+            activity.startActivity(folderIntent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            return false;
+        }
     }
 
     @PluginMethod
@@ -850,7 +862,7 @@ public class OfflineMediaPlugin extends Plugin {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
         values.put(MediaStore.Downloads.MIME_TYPE, "audio/mpeg");
-        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, EXPORT_DIRECTORY);
         values.put(MediaStore.Downloads.IS_PENDING, 1);
         Uri targetUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (targetUri == null) {

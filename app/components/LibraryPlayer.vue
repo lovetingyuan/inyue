@@ -8,24 +8,25 @@ import PlaybackQueueDialog from "~/components/PlaybackQueueDialog.vue";
 import PlaybackProgress from "~/components/PlaybackProgress.vue";
 import PlaybackModeMenu from "~/components/PlaybackModeMenu.vue";
 import PlayPauseButton from "~/components/PlayPauseButton.vue";
-import NowPlayingDialog from "~/components/NowPlayingDialog.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { ListMusic, SkipBack, SkipForward, Volume2, VolumeX } from "@lucide/vue";
 import { useAsyncState, useEventListener } from "@vueuse/core";
-import { useHead } from "#app";
+import { NuxtLink } from "#components";
+import { useHead, useRoute } from "#app";
 import { storeToRefs } from "pinia";
 import { appName } from "~~/shared/app-brand";
 import { getNowPlayingTransitionStyle } from "~/utils/now-playing-transition";
-import type { NowPlayingTransitionState } from "~/types/now-playing-transition";
-import type { PlaybackMode, SongDetailsPreview } from "~~/shared/types/library";
+import type { PlaybackMode } from "~~/shared/types/library";
 
 defineOptions({ name: "LibraryPlayer" });
-const emit = defineEmits<{ details: [song: SongDetailsPreview, coverUrl?: string] }>();
 
 const app = useAppStore();
 const player = usePlayerStore();
+const route = useRoute();
+const { nowPlayingTransition } = storeToRefs(app);
 const { current: track, queue, volume, playing, loading, mode, error } = storeToRefs(player);
+const isNowPlayingRoute = computed(() => route.name === "now-playing");
 useHead(
   {
     title: () => {
@@ -54,27 +55,10 @@ const { isLoading: refreshingQueue, executeImmediate: refreshQueue } = useAsyncS
 );
 const playPauseButton = useTemplateRef("playPauseButton");
 const modeMenu = useTemplateRef("modeMenu");
-const nowPlaying = useTemplateRef("nowPlaying");
 const queueDialog = useTemplateRef("queueDialog");
-const nowPlayingOpen = ref(false);
-const nowPlayingTransition = ref<NowPlayingTransitionState>({
-  target: "none",
-  includeCover: false,
-});
 const muteLabel = computed(() => (volume.value === 0 ? "取消静音" : "静音"));
-let lastAudibleVolume = 1;
 let pendingPlayFocus = false;
 const changingMode = ref(false);
-
-watch(
-  volume,
-  (value) => {
-    if (value > 0) {
-      lastAudibleVolume = value;
-    }
-  },
-  { immediate: true, flush: "sync" },
-);
 
 watch(
   () => track.value?.id,
@@ -85,7 +69,6 @@ watch(
     pendingPlayFocus = false;
     modeMenu.value?.closeMenu();
     queueDialog.value?.close();
-    nowPlaying.value?.close();
   },
   { flush: "sync" },
 );
@@ -120,7 +103,10 @@ function focusPlayPauseButton() {
     pendingPlayFocus = true;
     return;
   }
-  if (nowPlaying.value?.focusPlayPause()) {
+  if (isNowPlayingRoute.value) {
+    document
+      .querySelector<HTMLButtonElement>("[data-now-playing-play-pause]")
+      ?.focus({ preventScroll: true });
     return;
   }
   playPauseButton.value?.focus();
@@ -150,10 +136,6 @@ watch(
   },
   { flush: "post" },
 );
-
-function toggleMute() {
-  return player.setVolume(volume.value === 0 ? lastAudibleVolume : 0);
-}
 
 if (shortcutsEnabled) {
   useEventListener("keydown", (event) => {
@@ -218,7 +200,7 @@ async function selectMode(nextMode: PlaybackMode) {
 
 <template>
   <footer
-    v-if="track || error || refreshingQueue"
+    v-if="!isNowPlayingRoute && (track || error || refreshingQueue)"
     data-vt-route-player
     data-vt-song-play-player
     class="@container/player relative shrink-0 bg-base-100"
@@ -248,12 +230,7 @@ async function selectMode(nextMode: PlaybackMode) {
           刷新队列
         </button>
       </div>
-      <div
-        v-if="track"
-        data-drawer-gesture-ignore
-        class="relative"
-        :class="nowPlayingOpen && 'invisible pointer-events-none'"
-      >
+      <div v-if="track" data-drawer-gesture-ignore data-vt-now-playing-player class="relative">
         <div
           aria-hidden="true"
           data-vt-now-playing-frame
@@ -268,15 +245,14 @@ async function selectMode(nextMode: PlaybackMode) {
           class="relative grid grid-cols-[minmax(0,1fr)_auto_6rem] items-center gap-x-2 gap-y-1 px-2.5 pt-3 pb-1.5 text-neutral-content @min-[40rem]/player:px-4 @min-[48rem]/player:grid-cols-[minmax(0,1fr)_minmax(14rem,1.4fr)_minmax(0,1fr)] @min-[48rem]/player:pb-3"
           :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'playerContent')"
         >
-          <button
-            type="button"
+          <NuxtLink
+            :to="{ name: 'now-playing' }"
             class="flex min-w-0 cursor-pointer items-center gap-3 rounded-field text-left"
-            aria-haspopup="dialog"
             aria-label="打开正在播放"
-            @click="nowPlaying?.open()"
           >
             <MusicArtwork
               eager
+              data-vt-now-playing-cover
               data-vt-song-play-target
               :src="coverUrl"
               class="w-11"
@@ -296,7 +272,7 @@ async function selectMode(nextMode: PlaybackMode) {
                 {{ track.artist }}
               </span>
             </span>
-          </button>
+          </NuxtLink>
           <div
             class="contents @min-[48rem]/player:flex @min-[48rem]/player:flex-col @min-[48rem]/player:items-center"
           >
@@ -377,7 +353,8 @@ async function selectMode(nextMode: PlaybackMode) {
                 class="btn btn-ghost btn-circle btn-sm shrink-0 text-neutral-content hover:bg-neutral-content/14 @max-[48rem]/player:-my-1"
                 :aria-label="muteLabel"
                 :title="muteLabel"
-                :action="toggleMute"
+                :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'mute')"
+                :action="player.toggleMute"
               >
                 <template #icon>
                   <component
@@ -391,6 +368,7 @@ async function selectMode(nextMode: PlaybackMode) {
                 aria-label="音量"
                 data-playback-volume
                 class="w-18 min-w-0 text-neutral-content"
+                :style="getNowPlayingTransitionStyle(nowPlayingTransition, 'player', 'volume')"
                 :fill="volume"
                 max="1"
                 step="0.05"
@@ -413,20 +391,6 @@ async function selectMode(nextMode: PlaybackMode) {
     </div>
   </footer>
 
-  <NowPlayingDialog
-    ref="nowPlaying"
-    v-model:open="nowPlayingOpen"
-    v-model:transition-state="nowPlayingTransition"
-    :cover-url="coverUrl"
-    :shortcuts-enabled="shortcutsEnabled"
-    :refreshing-queue="refreshingQueue"
-    :changing-mode="changingMode"
-    :mute-label="muteLabel"
-    :toggle-mute="toggleMute"
-    @refresh-queue="refreshQueue()"
-    @select-mode="selectMode"
-    @details="track && emit('details', track, coverUrl)"
-  />
   <PlaybackQueueDialog
     ref="queueDialog"
     :shortcuts-enabled="shortcutsEnabled"
