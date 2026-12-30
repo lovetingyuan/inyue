@@ -89,6 +89,7 @@ defineExpose({
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="app-update-title"
+    data-resume-preview
   >
     <div
       v-if="latestRelease"

@@ -178,6 +178,7 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     :aria-label="panel === 'details' ? '歌曲详情' : panel === 'delete' ? '删除歌曲' : '编辑歌曲'"
+    data-resume-preview
     @cancel="(pending || songEditor?.busy) && $event.preventDefault()"
     @close="closePanel"
   >

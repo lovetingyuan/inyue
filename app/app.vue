@@ -202,15 +202,14 @@ if (import.meta.client && app.native) {
       Boolean(libraryVisible.value) &&
       !showStartup.value &&
       !session.signingOut &&
-      !app.drawerOpen &&
-      !dialogBlocksResumePreview.value &&
-      (route.value.path === "/" || route.value.path === "/now-playing"),
+      !dialogBlocksResumePreview.value,
   );
   watch(
     [allowPreview, () => session.generation, () => route.value.path],
-    ([enabled]) => {
+    ([enabled, generation], previous) => {
+      const accountChanged = previous !== undefined && generation !== previous[1];
       void import("~/utils/native-theme")
-        .then(({ setResumePreview }) => setResumePreview(enabled))
+        .then(({ setResumePreview }) => setResumePreview(enabled, accountChanged))
         .catch(() => {});
     },
     { immediate: true },

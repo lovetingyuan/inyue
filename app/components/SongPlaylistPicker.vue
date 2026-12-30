@@ -111,6 +111,7 @@ defineExpose({ open });
     ref="dialog"
     class="modal modal-bottom sm:modal-middle open:visible"
     :aria-labelledby="titleId"
+    data-resume-preview
     @cancel="saving && $event.preventDefault()"
     @close="handleClose"
   >

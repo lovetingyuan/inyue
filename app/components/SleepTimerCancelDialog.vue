@@ -33,7 +33,12 @@ defineExpose({ open });
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal modal-bottom sm:modal-middle" :aria-labelledby="titleId">
+  <dialog
+    ref="dialog"
+    class="modal modal-bottom sm:modal-middle"
+    :aria-labelledby="titleId"
+    data-resume-preview
+  >
     <div class="modal-box safe-panel sm:max-w-sm">
       <h2 :id="titleId" class="text-lg font-semibold">确定取消播放倒计时？</h2>
       <div class="modal-action">

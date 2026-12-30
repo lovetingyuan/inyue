@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.PluginHandle;
 
 public class MainActivity extends BridgeActivity {
     private static final String PREFS_NAME = "inyue_appearance";
@@ -23,6 +24,8 @@ public class MainActivity extends BridgeActivity {
 
     private int appliedBackground;
     private long stoppedAt;
+    private boolean stopped;
+    private boolean trimmedInBackground;
     private ResumePreview preview;
 
     @Override
@@ -39,6 +42,35 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (preview == null || isFinishing() || isChangingConfigurations()) {
+            return;
+        }
+        if (hasFocus) {
+            preview.discardUnused();
+        } else {
+            preview.capture();
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        if (preview != null && !isFinishing() && !isChangingConfigurations()) {
+            preview.capture();
+        }
+        super.onUserLeaveHint();
+    }
+
+    @Override
+    public boolean moveTaskToBack(boolean nonRoot) {
+        if (preview != null && !isFinishing() && !isChangingConfigurations()) {
+            preview.capture();
+        }
+        return super.moveTaskToBack(nonRoot);
+    }
+
+    @Override
     public void onPause() {
         if (preview != null && !isFinishing() && !isChangingConfigurations()) {
             preview.capture();
@@ -48,15 +80,26 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onStop() {
+        stopped = true;
         stoppedAt = SystemClock.elapsedRealtime();
+        boolean interruptedResume = preview != null && preview.onActivityStopped();
+        if (interruptedResume) {
+            trimmedInBackground = true;
+        }
         super.onStop();
     }
 
     @Override
     public void onRestart() {
         super.onRestart();
-        // Quick switches usually still have a frame. Avoid a renderer round trip for them.
-        if (preview != null && SystemClock.elapsedRealtime() - stoppedAt >= MIN_BACKGROUND_MS) {
+        applyTheme();
+        boolean shouldShow = stopped
+            && (trimmedInBackground
+                || (stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt >= MIN_BACKGROUND_MS));
+        stopped = false;
+        trimmedInBackground = false;
+        // Quick switches without memory trim usually still have a warm frame.
+        if (preview != null && shouldShow) {
             preview.show();
         }
     }
@@ -66,24 +109,27 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         applyTheme();
         if (preview != null) {
-            preview.discardUnused();
+            preview.onActivityResumed();
         }
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (preview != null) {
-            preview.clear();
-        }
         applyTheme();
+        if (preview != null) {
+            preview.onOrientationChanged(newConfig.orientation);
+        }
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_BACKGROUND && preview != null) {
-            preview.clear();
+        // Chromium trims WebView tile memory at these levels while hidden, which is precisely
+        // when the compact in-memory snapshot is needed on the next foreground resume.
+        if (stopped && level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) {
+            trimmedInBackground = true;
         }
     }
 
@@ -95,9 +141,15 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
     }
 
-    void setResumePreviewEnabled(boolean enabled) {
+    void setResumePreviewEnabled(boolean enabled, boolean reset) {
         if (preview != null) {
-            preview.setEnabled(enabled);
+            preview.setEnabled(enabled, reset);
+        }
+    }
+
+    void onResumePaintConfirmed(int token) {
+        if (preview != null) {
+            preview.onPaintConfirmed(token);
         }
     }
 
@@ -109,6 +161,18 @@ public class MainActivity extends BridgeActivity {
         applyTheme();
     }
 
+    private boolean requestResumePaint(int token) {
+        Bridge bridge = getBridge();
+        if (bridge == null) {
+            return false;
+        }
+        PluginHandle handle = bridge.getPlugin("NativeTheme");
+        if (handle != null && handle.getInstance() instanceof NativeThemePlugin plugin) {
+            return plugin.requestResumePaint(token);
+        }
+        return false;
+    }
+
     private void configureWebView() {
         Bridge bridge = getBridge();
         if (bridge == null) {
@@ -118,7 +182,7 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) {
             return;
         }
-        preview = new ResumePreview(getWindow(), webView);
+        preview = new ResumePreview(getWindow(), webView, this::requestResumePaint);
         WebSettings settings = webView.getSettings();
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);

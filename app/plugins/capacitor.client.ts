@@ -1,6 +1,6 @@
 import { nextTick } from "vue";
 import { defineNuxtPlugin } from "#app";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 
 const nonTextInputTypes = new Set([
   "button",
@@ -91,9 +91,52 @@ export default defineNuxtPlugin((nuxtApp) => {
   document.addEventListener("dragover", preventNonEditableDrop, options);
   document.addEventListener("drop", preventNonEditableDrop, options);
 
+  let resumeListener: PluginListenerHandle | undefined;
+  let resumeFrameA = 0;
+  let resumeFrameB = 0;
+  let disposed = false;
+
+  void import("~/utils/native-theme")
+    .then(async ({ confirmResumePaint, listenResumePaint }) => {
+      const handle = await listenResumePaint(({ token }) => {
+        if (resumeFrameA) {
+          cancelAnimationFrame(resumeFrameA);
+          resumeFrameA = 0;
+        }
+        if (resumeFrameB) {
+          cancelAnimationFrame(resumeFrameB);
+          resumeFrameB = 0;
+        }
+        resumeFrameA = requestAnimationFrame(() => {
+          resumeFrameA = 0;
+          resumeFrameB = requestAnimationFrame(() => {
+            resumeFrameB = 0;
+            void confirmResumePaint(token).catch(() => {});
+          });
+        });
+      });
+      if (disposed) {
+        void handle?.remove();
+      } else {
+        resumeListener = handle;
+      }
+    })
+    .catch(() => {});
+
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      disposed = true;
       controller.abort();
+      if (resumeFrameA) {
+        cancelAnimationFrame(resumeFrameA);
+        resumeFrameA = 0;
+      }
+      if (resumeFrameB) {
+        cancelAnimationFrame(resumeFrameB);
+        resumeFrameB = 0;
+      }
+      void resumeListener?.remove();
+      resumeListener = undefined;
     });
   }
 

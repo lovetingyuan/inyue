@@ -291,7 +291,13 @@ async function selectCandidate(candidate: SongMetadataCandidate) {
   </button>
 
   <Teleport to="body">
-    <dialog ref="picker" class="modal" aria-label="选择匹配歌曲" @close="onPickerClose">
+    <dialog
+      ref="picker"
+      class="modal"
+      aria-label="选择匹配歌曲"
+      data-resume-preview
+      @close="onPickerClose"
+    >
       <div class="modal-box max-w-md p-0">
         <div class="flex items-center justify-between border-b border-base-300/70 px-4 py-3">
           <h3 class="text-sm font-semibold">选择匹配歌曲</h3>

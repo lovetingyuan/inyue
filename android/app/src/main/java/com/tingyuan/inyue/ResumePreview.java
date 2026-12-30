@@ -1,9 +1,10 @@
 package com.tingyuan.inyue;
 
-import android.app.ActivityManager;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,72 +15,136 @@ import android.view.animation.AccelerateInterpolator;
 import android.webkit.WebView;
 import android.widget.ImageView;
 
-/** A single in-memory preview belonging to one visible music page in this Activity. */
+/**
+ * Keeps a compact in-memory snapshot of the active music view across background transitions
+ * and holds it over the WebView until the renderer and hardware pipeline commit real frames.
+ */
 final class ResumePreview {
-    private static final int MAX_EDGE = 1_200;
-    private static final int MAX_VISIBLE_MS = 450;
-    private static final int MAX_DRAW_WAIT_MS = 200;
-    private static final int FADE_MS = 160;
+    interface PaintRequester {
+        boolean requestResumePaint(int token);
+    }
+
+    private static final int MAX_EDGE = 960;
+    private static final int MAX_VISIBLE_MS = 2_500;
+    private static final int MAX_DRAW_WAIT_MS = 250;
+    private static final int FADE_MS = 120;
+    private static final int COMMIT_FRAMES_AFTER_READY = 3;
+    private static final float OVERLAY_ALPHA = 0.995f;
 
     private final Window window;
     private final WebView view;
-    private final Runnable timeout = this::clear;
+    private final PaintRequester paintRequester;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable timeout = () -> finishResume(true);
     private final ViewTreeObserver.OnPreDrawListener holdDraw = () -> false;
-    private boolean holdingDraw;
+    private final ViewTreeObserver.OnDrawListener firstVisibleDrawListener = new ViewTreeObserver.OnDrawListener() {
+        @Override
+        public void onDraw() {
+            if (!awaitingFirstDraw || view.getWindowVisibility() != View.VISIBLE) {
+                return;
+            }
+            awaitingFirstDraw = false;
+            int token = showToken;
+            mainHandler.post(() -> {
+                removeFirstDrawListener();
+                if (token != showToken || overlay == null) {
+                    return;
+                }
+                startReadinessBarrier(token);
+            });
+        }
+    };
+
     private boolean enabled;
-    private long generation;
+    private long captureGeneration;
+    private boolean capturing;
     private Bitmap bitmap;
     private int width;
     private int height;
+    private int capturedOrientation;
+
+    private int showToken;
+    private boolean holdingDraw;
+    private boolean awaitingFirstDraw;
+    private boolean awaitingPaintConfirm;
+    private boolean revealing;
+    private boolean offscreenPreRasterForced;
     private ImageView overlay;
 
-    ResumePreview(Window window, WebView view) {
+    ResumePreview(Window window, WebView view, PaintRequester paintRequester) {
         this.window = window;
         this.view = view;
+        this.paintRequester = paintRequester;
     }
 
-    void setEnabled(boolean enabled) {
-        // A new page or account invalidates the previous capture even when both allow previews.
-        clear();
+    boolean isShowing() {
+        return overlay != null || holdingDraw;
+    }
+
+    void setEnabled(boolean enabled, boolean reset) {
         this.enabled = enabled;
+        if (!enabled || reset) {
+            clear();
+        } else if (!isShowing()) {
+            discardCapture();
+        }
     }
 
     void capture() {
-        boolean wasShowing = overlay != null || holdingDraw;
-        clear();
-        if (!enabled || wasShowing || !view.isShown() || view.getWindowVisibility() != View.VISIBLE
+        if (!enabled || isShowing() || capturing || bitmap != null) {
+            return;
+        }
+        if (!view.isAttachedToWindow() || !view.isShown() || view.getWindowVisibility() != View.VISIBLE
             || (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
             return;
         }
-        width = view.getWidth();
-        height = view.getHeight();
-        if (width == 0 || height == 0) {
-            return;
-        }
-        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
-        view.getContext().getSystemService(ActivityManager.class).getMemoryInfo(memory);
-        if (memory.lowMemory) {
+        int currentWidth = view.getWidth();
+        int currentHeight = view.getHeight();
+        if (currentWidth <= 0 || currentHeight <= 0) {
             return;
         }
 
         int[] origin = new int[2];
         view.getLocationInWindow(origin);
-        Rect area = new Rect(origin[0], origin[1], origin[0] + width, origin[1] + height);
-        float scale = Math.min(0.5f, (float) MAX_EDGE / Math.max(width, height));
-        long request = generation;
+        Rect area = new Rect(origin[0], origin[1], origin[0] + currentWidth, origin[1] + currentHeight);
+        float scale = Math.min(0.5f, (float) MAX_EDGE / Math.max(currentWidth, currentHeight));
+        int targetWidth = Math.max(1, Math.round(currentWidth * scale));
+        int targetHeight = Math.max(1, Math.round(currentHeight * scale));
+        int orientation = view.getResources().getConfiguration().orientation;
+
+        long request = ++captureGeneration;
+        capturing = true;
         try {
-            Bitmap image = Bitmap.createBitmap(
-                Math.max(1, Math.round(width * scale)),
-                Math.max(1, Math.round(height * scale)),
-                Bitmap.Config.ARGB_8888
-            );
-            PixelCopy.request(window, area, image, result -> {
-                if (generation == request && result == PixelCopy.SUCCESS) {
-                    bitmap = image;
+            Bitmap raw = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888);
+            PixelCopy.request(window, area, raw, result -> {
+                if (captureGeneration != request) {
+                    raw.recycle();
+                    return;
                 }
-            }, view.getHandler());
+                capturing = false;
+                if (result != PixelCopy.SUCCESS || !enabled || isShowing()) {
+                    raw.recycle();
+                    return;
+                }
+                Bitmap compact = null;
+                try {
+                    compact = raw.copy(Bitmap.Config.RGB_565, false);
+                } catch (OutOfMemoryError ignored) {
+                    // Fall back to the ARGB_8888 copy when RAM is too tight for a second buffer.
+                }
+                if (compact != null) {
+                    raw.recycle();
+                    bitmap = compact;
+                } else {
+                    bitmap = raw;
+                }
+                width = currentWidth;
+                height = currentHeight;
+                capturedOrientation = orientation;
+            }, mainHandler);
         } catch (IllegalArgumentException | OutOfMemoryError ignored) {
-            // The surface can disappear during onPause. The normal resume path still works.
+            // The window surface can already be tearing down during background transitions.
+            capturing = false;
         }
     }
 
@@ -87,75 +152,208 @@ final class ResumePreview {
         if (!view.isAttachedToWindow() || view.getVisibility() != View.VISIBLE) {
             return;
         }
-        // Invalidate late copies before this resume starts.
-        generation++;
-        if (bitmap != null && width == view.getWidth() && height == view.getHeight()
+        dismissOverlay(false);
+        int token = ++showToken;
+        setOffscreenPreRaster(true);
+
+        if (enabled && bitmap != null && !bitmap.isRecycled()
+            && width == view.getWidth() && height == view.getHeight()
             && view.getParent() instanceof ViewGroup parent) {
             overlay = new ImageView(view.getContext());
             overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-            // Keep the underlying WebView participating in composition while it warms up.
-            overlay.setAlpha(0.98f);
+            // Slightly below 1.0f prevents HWUI occlusion culling from skipping WebView.onDraw().
+            overlay.setAlpha(OVERLAY_ALPHA);
             overlay.setImageBitmap(bitmap);
             overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             overlay.setClickable(true);
             parent.addView(overlay, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            view.postDelayed(timeout, MAX_VISIBLE_MS);
-        } else {
-            // Without a safe preview, briefly keep Android's own transition on screen.
-            holdingDraw = true;
-            view.getViewTreeObserver().addOnPreDrawListener(holdDraw);
-            view.postDelayed(timeout, MAX_DRAW_WAIT_MS);
+
+            // Wait until the Window is visible and WebView has executed its first visible draw
+            // (recreating the reclaimed draw functor and restoring tile memory) before syncing.
+            awaitingFirstDraw = true;
+            view.getViewTreeObserver().addOnDrawListener(firstVisibleDrawListener);
+            mainHandler.postDelayed(timeout, MAX_VISIBLE_MS);
+            return;
         }
-        bitmap = null;
-        view.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+
+        // Without a matching snapshot, briefly hold the first draw while waking the renderer.
+        holdingDraw = true;
+        view.getViewTreeObserver().addOnPreDrawListener(holdDraw);
+        mainHandler.postDelayed(timeout, MAX_DRAW_WAIT_MS);
+        view.postVisualStateCallback(token, new WebView.VisualStateCallback() {
             @Override
-            public void onComplete(long request) {
-                if (request != generation) {
+            public void onComplete(long requestId) {
+                if (requestId != showToken || !holdingDraw) {
                     return;
                 }
-                if (holdingDraw) {
-                    clear();
-                    return;
-                }
-                // Ready means the *next* draw contains the page. Keep the preview through that draw.
-                Runnable reveal = () -> {
-                    if (request == generation && overlay != null) {
-                        overlay.animate().alpha(0f).setDuration(FADE_MS)
-                            .setInterpolator(new AccelerateInterpolator(1.5f))
-                            .withEndAction(ResumePreview.this::clear).start();
-                    }
-                };
-                if (Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated()) {
-                    view.getViewTreeObserver().registerFrameCommitCallback(reveal);
-                } else {
-                    view.postOnAnimation(() -> view.postOnAnimation(reveal));
-                }
-                view.invalidate();
+                finishResume(false);
             }
         });
     }
 
-    void discardUnused() {
-        if (overlay == null && !holdingDraw) {
+    void onActivityResumed() {
+        if (isShowing()) {
+            // Ensure a visible draw pass is scheduled so firstVisibleDrawListener always runs.
+            view.invalidate();
+        } else {
+            discardCapture();
+        }
+    }
+
+    /**
+     * Detaches any in-progress overlay when the Activity stops again before reveal finishes
+     * (e.g. a brief lock-screen wake), preserving the snapshot bitmap for the real resume.
+     */
+    boolean onActivityStopped() {
+        if (!isShowing()) {
+            return false;
+        }
+        dismissOverlay(false);
+        return true;
+    }
+
+    void onOrientationChanged(int orientation) {
+        if (isShowing() && orientation != capturedOrientation) {
             clear();
         }
     }
 
+    void onPaintConfirmed(int token) {
+        if (token != showToken || !awaitingPaintConfirm || overlay == null) {
+            return;
+        }
+        awaitingPaintConfirm = false;
+        waitForVisualState(token);
+    }
+
+    void discardUnused() {
+        if (!isShowing()) {
+            discardCapture();
+        }
+    }
+
     void clear() {
-        generation++;
-        bitmap = null;
-        view.removeCallbacks(timeout);
+        dismissOverlay(true);
+    }
+
+    private void startReadinessBarrier(int token) {
+        if (token != showToken || overlay == null) {
+            return;
+        }
+        view.invalidate();
+        if (paintRequester != null && paintRequester.requestResumePaint(token)) {
+            awaitingPaintConfirm = true;
+            return;
+        }
+        waitForVisualState(token);
+    }
+
+    private void waitForVisualState(int token) {
+        if (token != showToken || overlay == null) {
+            return;
+        }
+        view.invalidate();
+        view.postVisualStateCallback(token, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+                if (requestId != showToken || overlay == null) {
+                    return;
+                }
+                waitForFrameCommits(token, COMMIT_FRAMES_AFTER_READY);
+            }
+        });
+    }
+
+    private void waitForFrameCommits(int token, int remaining) {
+        if (token != showToken || overlay == null) {
+            return;
+        }
+        if (remaining <= 0) {
+            reveal(token);
+            return;
+        }
+        Runnable next = () -> waitForFrameCommits(token, remaining - 1);
+        if (Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated()) {
+            view.getViewTreeObserver().registerFrameCommitCallback(next);
+        } else {
+            view.postOnAnimation(next);
+        }
+        view.invalidate();
+    }
+
+    private void reveal(int token) {
+        if (token != showToken || overlay == null || revealing) {
+            return;
+        }
+        revealing = true;
+        // Let taps reach the live WebView immediately as the preview fades away.
+        overlay.setClickable(false);
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(FADE_MS)
+            .setInterpolator(new AccelerateInterpolator(1.5f))
+            .withEndAction(() -> {
+                if (token == showToken) {
+                    finishResume(true);
+                }
+            })
+            .start();
+    }
+
+    private void finishResume(boolean clearBitmap) {
+        dismissOverlay(clearBitmap);
+        view.invalidate();
+    }
+
+    private void dismissOverlay(boolean clearBitmap) {
+        showToken++;
+        mainHandler.removeCallbacks(timeout);
+        removeFirstDrawListener();
+        awaitingPaintConfirm = false;
+        revealing = false;
+        setOffscreenPreRaster(false);
         if (holdingDraw) {
             holdingDraw = false;
-            view.getViewTreeObserver().removeOnPreDrawListener(holdDraw);
-            view.invalidate();
+            ViewTreeObserver observer = view.getViewTreeObserver();
+            if (observer.isAlive()) {
+                observer.removeOnPreDrawListener(holdDraw);
+            }
         }
         if (overlay != null) {
             overlay.animate().cancel();
+            overlay.setImageDrawable(null);
             if (overlay.getParent() instanceof ViewGroup parent) {
                 parent.removeView(overlay);
             }
             overlay = null;
         }
+        if (clearBitmap) {
+            discardCapture();
+        }
+    }
+
+    private void removeFirstDrawListener() {
+        awaitingFirstDraw = false;
+        ViewTreeObserver observer = view.getViewTreeObserver();
+        if (observer.isAlive()) {
+            observer.removeOnDrawListener(firstVisibleDrawListener);
+        }
+    }
+
+    private void discardCapture() {
+        captureGeneration++;
+        capturing = false;
+        bitmap = null;
+        width = 0;
+        height = 0;
+        capturedOrientation = 0;
+    }
+
+    private void setOffscreenPreRaster(boolean enabled) {
+        if (offscreenPreRasterForced == enabled) {
+            return;
+        }
+        offscreenPreRasterForced = enabled;
+        view.getSettings().setOffscreenPreRaster(enabled);
     }
 }
