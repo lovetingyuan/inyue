@@ -1020,6 +1020,38 @@ html[data-vt-route="scoped"] [data-vt-route-drawer] {
   }
 }
 
+@keyframes song-item-enter-opacity {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes song-grid-enter-motion {
+  from {
+    translate: 0 var(--song-enter-y, 1rem);
+    scale: var(--song-enter-scale, 0.94);
+  }
+
+  to {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes song-list-enter-motion {
+  from {
+    translate: var(--song-enter-x, 1.25rem) 0;
+  }
+
+  to {
+    translate: 0 0;
+  }
+}
+
 @layer utilities {
   .list-item-enter {
     animation: list-item-enter var(--list-enter-duration, 340ms) cubic-bezier(0.22, 1, 0.36, 1)
@@ -1037,6 +1069,57 @@ html[data-vt-route="scoped"] [data-vt-route-drawer] {
         var(--list-enter-max-delay, 336ms)
       );
     }
+  }
+
+  .song-grid-enter,
+  .song-list-enter {
+    --song-enter-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+    animation-duration:
+      calc(var(--song-enter-duration, 400ms) * 0.45), var(--song-enter-duration, 400ms);
+    animation-timing-function: ease-out, var(--song-enter-spring);
+    animation-delay: var(--song-enter-delay, 0ms), var(--song-enter-delay, 0ms);
+    animation-fill-mode: backwards, backwards;
+  }
+
+  @supports (animation-timing-function: linear(0, 1)) {
+    .song-grid-enter,
+    .song-list-enter {
+      --song-enter-spring: linear(
+        0,
+        0.0666,
+        0.2238,
+        0.4187,
+        0.6133,
+        0.7836,
+        0.9175,
+        1.0121,
+        1.0702,
+        1.0981,
+        1.1036,
+        1.0944,
+        1.077,
+        1.0566,
+        1.0369,
+        1.0201,
+        1.0072,
+        0.9984,
+        0.9933,
+        0.9912,
+        0.9913,
+        0.9928,
+        0.9951,
+        0.9976,
+        1
+      );
+    }
+  }
+
+  .song-grid-enter {
+    animation-name: song-item-enter-opacity, song-grid-enter-motion;
+  }
+
+  .song-list-enter {
+    animation-name: song-item-enter-opacity, song-list-enter-motion;
   }
 
   html[data-native] .tooltip:not(.tooltip-open)::before,

@@ -9,3 +9,9 @@ export async function syncNativeTheme(theme: AppTheme) {
   }
   await nativeTheme.setTheme({ theme });
 }
+
+export async function setResumePreview(enabled: boolean) {
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("NativeTheme")) {
+    await nativeTheme.setResumePreview({ enabled });
+  }
+}

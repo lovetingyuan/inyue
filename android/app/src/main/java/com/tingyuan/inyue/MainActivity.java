@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.Window;
 import android.webkit.WebSettings;
@@ -18,6 +19,11 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private static final String PREFS_NAME = "inyue_appearance";
     private static final String KEY_THEME = "theme";
+    private static final long MIN_BACKGROUND_MS = 5_000;
+
+    private int appliedBackground;
+    private long stoppedAt;
+    private ResumePreview preview;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -33,15 +39,66 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        if (preview != null && !isFinishing() && !isChangingConfigurations()) {
+            preview.capture();
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onStop() {
+        stoppedAt = SystemClock.elapsedRealtime();
+        super.onStop();
+    }
+
+    @Override
+    public void onRestart() {
+        super.onRestart();
+        // Quick switches usually still have a frame. Avoid a renderer round trip for them.
+        if (preview != null && SystemClock.elapsedRealtime() - stoppedAt >= MIN_BACKGROUND_MS) {
+            preview.show();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         applyTheme();
+        if (preview != null) {
+            preview.discardUnused();
+        }
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (preview != null) {
+            preview.clear();
+        }
         applyTheme();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND && preview != null) {
+            preview.clear();
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (preview != null) {
+            preview.clear();
+        }
+        super.onDestroy();
+    }
+
+    void setResumePreviewEnabled(boolean enabled) {
+        if (preview != null) {
+            preview.setEnabled(enabled);
+        }
     }
 
     void setThemePreference(String theme) {
@@ -61,6 +118,7 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) {
             return;
         }
+        preview = new ResumePreview(getWindow(), webView);
         WebSettings settings = webView.getSettings();
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
@@ -88,6 +146,13 @@ public class MainActivity extends BridgeActivity {
             this,
             isDark ? R.color.app_background_dark : R.color.app_background_light
         );
+        if (appliedBackground == background) {
+            return;
+        }
+        if (preview != null) {
+            preview.clear();
+        }
+        appliedBackground = background;
         window.setBackgroundDrawable(new ColorDrawable(background));
         window.getDecorView().setBackgroundColor(background);
 

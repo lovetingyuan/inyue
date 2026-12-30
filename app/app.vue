@@ -13,6 +13,7 @@ import type { AppTheme } from "~/types/native-theme";
 import type { SongLayoutPreference } from "~/types/song-layout";
 import type { AppThemeColor } from "~/types/theme";
 import { libraryReturnPath } from "~/utils/account-navigation";
+import { dialogBlocksResumePreview } from "~/utils/music-dialog";
 import { defaultThemeColor, isAppThemeColor } from "~/utils/theme-colors";
 
 defineOptions({ name: "App" });
@@ -194,6 +195,27 @@ const showStartup = computed(
     Boolean(redirect.value) ||
     (!app.offline && !session.account && !accountRoute.value),
 );
+
+if (import.meta.client && app.native) {
+  const allowPreview = computed(
+    () =>
+      Boolean(libraryVisible.value) &&
+      !showStartup.value &&
+      !session.signingOut &&
+      !app.drawerOpen &&
+      !dialogBlocksResumePreview.value &&
+      (route.value.path === "/" || route.value.path === "/now-playing"),
+  );
+  watch(
+    [allowPreview, () => session.generation, () => route.value.path],
+    ([enabled]) => {
+      void import("~/utils/native-theme")
+        .then(({ setResumePreview }) => setResumePreview(enabled))
+        .catch(() => {});
+    },
+    { immediate: true },
+  );
+}
 
 if (import.meta.server) {
   onServerPrefetch(async () => {

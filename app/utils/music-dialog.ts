@@ -1,4 +1,4 @@
-import type { InjectionKey } from "vue";
+import { computed, shallowReactive, type InjectionKey } from "vue";
 import type { SongDetailsPreview } from "~~/shared/types/library";
 
 export const openAppUpdateDialogKey: InjectionKey<() => void> = Symbol("openAppUpdateDialog");
@@ -6,7 +6,11 @@ export const openSongDetailsDialogKey: InjectionKey<
   (song: SongDetailsPreview, coverUrl?: string) => void
 > = Symbol("openSongDetailsDialog");
 
-const dialogs: { element: HTMLDialogElement }[] = [];
+const dialogs = shallowReactive<{ element: HTMLDialogElement }[]>([]);
+// Only explicitly allowed music views may appear in the native resume preview.
+export const dialogBlocksResumePreview = computed(() =>
+  dialogs.some(({ element }) => element.isConnected && !element.hasAttribute("data-resume-preview")),
+);
 
 export function showMusicDialog(dialog?: HTMLDialogElement | null) {
   if (!dialog || dialog.open) {

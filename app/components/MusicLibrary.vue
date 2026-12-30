@@ -34,6 +34,7 @@ import { useRouter } from "#app";
 import { Check, CircleAlert, Music, Play, Search } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import type { SongSummary } from "~~/shared/types/library";
+import type { SongLayoutPreference } from "~/types/song-layout";
 import { useSongDownload } from "~/composables/useSongDownload";
 import { useSongShare } from "~/composables/useSongShare";
 import SongActionMenu from "~/components/SongActionMenu.vue";
@@ -43,22 +44,29 @@ import SongManagementDialog from "~/components/SongManagementDialog.vue";
 const gridStylesByLayout = {
   grid: {
     container:
-      "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-x-1.5 gap-y-2.5 sm:gap-x-2 sm:gap-y-3",
+      "grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-x-1.5 gap-y-2.5 sm:gap-x-2 sm:gap-y-3 [--song-enter-y:0.875rem] [--song-enter-duration:390ms]",
     skeletonCard: "gap-2",
     skeletonLine: "h-2.5",
   },
   "grid-medium": {
     container:
-      "grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-x-2 gap-y-3 sm:gap-x-2.5 sm:gap-y-3.5",
+      "grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-x-2 gap-y-3 sm:gap-x-2.5 sm:gap-y-3.5 [--song-enter-y:1rem] [--song-enter-duration:400ms]",
     skeletonCard: "gap-2.5",
     skeletonLine: "h-3",
   },
   "grid-large": {
     container:
-      "grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-x-2.5 gap-y-3.5 sm:gap-x-3 sm:gap-y-4",
+      "grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-x-2.5 gap-y-3.5 sm:gap-x-3 sm:gap-y-4 [--song-enter-y:1.125rem] [--song-enter-scale:0.95] [--song-enter-duration:410ms]",
     skeletonCard: "gap-3",
     skeletonLine: "h-3.5",
   },
+};
+
+const songEnterByLayout: Record<SongLayoutPreference, { step: number; taper: number }> = {
+  list: { step: 36, taper: 0.038 },
+  grid: { step: 20, taper: 0.03 },
+  "grid-medium": { step: 26, taper: 0.034 },
+  "grid-large": { step: 34, taper: 0.038 },
 };
 
 const library = useLibraryStore();
@@ -94,6 +102,14 @@ const songStaggerIndices = computed(() => {
     return undefined;
   }
   return pages.flatMap((page) => page.items.map((_, index) => index));
+});
+const songEnterDelays = computed(() => {
+  const { step, taper } = songEnterByLayout[app.songLayout];
+  const staggerIndices = songStaggerIndices.value;
+  return songs.value.map((_, index) => {
+    const i = staggerIndices?.[index] ?? index;
+    return `${Math.round((step * i) / (1 + i * taper))}ms`;
+  });
 });
 const skeletonCount = computed(() =>
   resolveSkeletonCount(
@@ -376,14 +392,14 @@ async function playFirst() {
           <ul
             v-if="gridLayout"
             :key="songListKey"
-            class="grid [--list-enter-step:22ms] [--list-enter-max-delay:330ms]"
+            class="grid"
             :class="gridStylesByLayout[gridLayout].container"
           >
             <SongGridItem
               v-for="(song, index) in songs"
               :key="song.id"
-              class="list-item-enter"
-              :style="{ '--i': songStaggerIndices?.[index] ?? index }"
+              class="song-grid-enter"
+              :style="{ '--song-enter-delay': songEnterDelays[index] }"
               :layout="gridLayout"
               :song="song"
               :cover-url="song.coverId ? coverUrls[song.coverId] : undefined"
@@ -403,12 +419,16 @@ async function playFirst() {
               @delete="songManagement?.openDelete($event)"
             />
           </ul>
-          <ul v-else :key="songListKey" class="grid grid-cols-1 gap-1">
+          <ul
+            v-else
+            :key="songListKey"
+            class="grid grid-cols-1 gap-1 [--song-enter-duration:380ms] [--song-enter-x:1.25rem]"
+          >
             <li
               v-for="(song, index) in songs"
               :key="song.id"
-              class="list-item-enter flex items-center gap-1 rounded-field"
-              :style="{ '--i': songStaggerIndices?.[index] ?? index }"
+              class="song-list-enter flex items-center gap-1 rounded-field"
+              :style="{ '--song-enter-delay': songEnterDelays[index] }"
               :class="current?.id === song.id ? 'bg-primary/8' : 'hover:bg-base-200/70'"
             >
               <button

@@ -151,6 +151,7 @@ defineExpose({
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="queue-title"
+    data-resume-preview
     data-playback-shortcuts
     :data-vt-active="vtActive ? '' : undefined"
     @cancel="(selecting || vtActive) && $event.preventDefault()"

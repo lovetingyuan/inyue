@@ -55,7 +55,7 @@ watch(
       @click="showMusicDialog(preview)"
     />
     <Teleport v-if="zoomable && src && !broken" to="body">
-      <dialog ref="preview" class="modal" aria-label="封面大图">
+      <dialog ref="preview" class="modal" aria-label="封面大图" data-resume-preview>
         <div class="modal-box relative w-fit max-w-[90vw] p-0">
           <img :src="artwork" alt="封面大图" class="max-h-[85dvh] max-w-full object-contain" />
           <form method="dialog" class="absolute top-2 right-2">

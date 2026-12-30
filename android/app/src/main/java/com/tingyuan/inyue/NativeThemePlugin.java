@@ -9,6 +9,15 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "NativeTheme")
 public class NativeThemePlugin extends Plugin {
     @PluginMethod
+    public void setResumePreview(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled"));
+        if (getActivity() instanceof MainActivity activity) {
+            activity.runOnUiThread(() -> activity.setResumePreviewEnabled(enabled));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setTheme(PluginCall call) {
         String theme = call.getString("theme", "system");
         if (!"system".equals(theme) && !"light".equals(theme) && !"dark".equals(theme)) {
