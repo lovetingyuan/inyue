@@ -44,7 +44,12 @@ export default defineNuxtPlugin({
           } else if (route.path !== "/" && route.path !== "/login") {
             void router.replace(route.meta.layout === "account" ? "/login" : "/");
           } else {
-            void App.minimizeApp();
+            void import("capacitor-android-resume-preview")
+              .then(({ ResumePreview }) => ResumePreview.capture())
+              .catch(() => {})
+              .finally(() => {
+                void App.minimizeApp();
+              });
           }
         }),
       )

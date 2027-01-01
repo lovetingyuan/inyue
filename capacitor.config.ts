@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from "@capacitor/cli";
+import type {} from "capacitor-android-resume-preview";
 import { androidDevUserAgent, devOrigin } from "./shared/dev-server.mjs";
 
 const liveReload = process.env.INYUE_ANDROID_DEV === "1";
@@ -29,6 +30,9 @@ export default {
     SplashScreen: {
       launchAutoHide: liveReload,
       ...(liveReload ? { launchShowDuration: 3000 } : {}),
+    },
+    ResumePreview: {
+      enabled: false,
     },
   },
 } satisfies CapacitorConfig;

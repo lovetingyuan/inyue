@@ -208,8 +208,10 @@ if (import.meta.client && app.native) {
     [allowPreview, () => session.generation, () => route.value.path],
     ([enabled, generation], previous) => {
       const accountChanged = previous !== undefined && generation !== previous[1];
-      void import("~/utils/native-theme")
-        .then(({ setResumePreview }) => setResumePreview(enabled, accountChanged))
+      void import("capacitor-android-resume-preview")
+        .then(({ ResumePreview }) =>
+          ResumePreview.setEnabled({ enabled, reset: accountChanged }),
+        )
         .catch(() => {});
     },
     { immediate: true },

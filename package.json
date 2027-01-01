@@ -58,6 +58,7 @@
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^15.0.0",
     "better-auth": "1.7.22",
+    "capacitor-android-resume-preview": "^1.0.0",
     "daisyui": "^5.8.0",
     "drizzle-orm": "0.45.2",
     "h3": "^1.15.11",

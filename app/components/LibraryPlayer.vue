@@ -11,7 +11,12 @@ import PlayPauseButton from "~/components/PlayPauseButton.vue";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { ListMusic, SkipBack, SkipForward, Volume2, VolumeX } from "@lucide/vue";
-import { useAsyncState, useEventListener } from "@vueuse/core";
+import {
+  useAsyncState,
+  useDocumentVisibility,
+  useEventListener,
+  useWindowFocus,
+} from "@vueuse/core";
 import { NuxtLink } from "#components";
 import { useHead, useRoute } from "#app";
 import { storeToRefs } from "pinia";
@@ -73,7 +78,7 @@ watch(
   { flush: "sync" },
 );
 
-function shouldSkipAutoFocus() {
+function shouldSkipAutoFocus(allowSlider = false) {
   if (
     !import.meta.client ||
     app.native ||
@@ -86,21 +91,24 @@ function shouldSkipAutoFocus() {
     return true;
   }
   const active = document.activeElement;
+  const skipSelector = allowSlider
+    ? 'input:not([type="range"]), textarea, select, [role="textbox"], [role="combobox"], [popover]:popover-open'
+    : 'input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"], [popover]:popover-open';
   return Boolean(
     active &&
-    ((active instanceof HTMLElement && active.isContentEditable) ||
-      active.closest(
-        'input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"], [popover]:popover-open',
-      )),
+    ((active instanceof HTMLElement && active.isContentEditable) || active.closest(skipSelector)),
   );
 }
 
-function focusPlayPauseButton() {
-  if (shouldSkipAutoFocus()) {
+function focusPlayPauseButton(options?: { allowSlider?: boolean; deferIfQueueOpen?: boolean }) {
+  const { allowSlider = false, deferIfQueueOpen = false } = options ?? {};
+  if (shouldSkipAutoFocus(allowSlider)) {
     return;
   }
   if (queueDialog.value?.isOpen()) {
-    pendingPlayFocus = true;
+    if (deferIfQueueOpen) {
+      pendingPlayFocus = true;
+    }
     return;
   }
   if (isNowPlayingRoute.value) {
@@ -132,12 +140,37 @@ watch(
     if (wasPlaying && trackId === previousTrackId) {
       return;
     }
-    focusPlayPauseButton();
+    focusPlayPauseButton({ deferIfQueueOpen: true });
   },
   { flush: "post" },
 );
 
 if (shortcutsEnabled) {
+  const visibility = useDocumentVisibility();
+  const windowFocused = useWindowFocus();
+
+  watch(
+    [visibility, windowFocused],
+    ([docVisibility, focused], [prevVisibility, prevFocused]) => {
+      if (docVisibility !== "visible") {
+        return;
+      }
+      if (prevVisibility === "visible" && prevFocused) {
+        return;
+      }
+      if (focused || document.hasFocus()) {
+        focusPlayPauseButton({ allowSlider: true });
+      }
+    },
+    { flush: "sync" },
+  );
+
+  useEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      focusPlayPauseButton({ allowSlider: true });
+    }
+  });
+
   useEventListener("keydown", (event) => {
     if (
       event.defaultPrevented ||
