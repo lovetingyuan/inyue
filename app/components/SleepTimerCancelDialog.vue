@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId, useTemplateRef, watch } from "vue";
+import { nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { usePlayerStore } from "~/stores/player";
 import { showMusicDialog } from "~/utils/music-dialog";
@@ -8,13 +8,16 @@ defineOptions({ name: "SleepTimerCancelDialog" });
 
 const player = usePlayerStore();
 const { sleepTimerActive } = storeToRefs(player);
+const renderDialog = ref(false);
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const titleId = useId();
 
-function open() {
+async function open() {
   if (!sleepTimerActive.value) {
     return;
   }
+  renderDialog.value = true;
+  await nextTick();
   showMusicDialog(dialog.value);
 }
 
@@ -34,6 +37,7 @@ defineExpose({ open });
 
 <template>
   <dialog
+    v-if="renderDialog"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     :aria-labelledby="titleId"

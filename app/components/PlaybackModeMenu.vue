@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createMenuTriggerHandler } from "~/utils/menu-trigger";
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import {
   ArrowRightToLine,
@@ -55,6 +56,8 @@ const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 const menuId = `playback-mode-menu-${rawId}`;
 const anchorName = `--${menuId}`;
 const menu = useTemplateRef<HTMLElement>("menu");
+const renderMenu = ref(false);
+const handleTriggerClick = createMenuTriggerHandler(renderMenu);
 const open = ref(false);
 
 const options = computed(() =>
@@ -109,11 +112,12 @@ defineExpose({ closeMenu });
     :title="variant === 'icon' ? triggerLabel : undefined"
     aria-haspopup="menu"
     :aria-expanded="open"
-    :aria-controls="menuId"
-    :popovertarget="menuId"
+    :aria-controls="renderMenu ? menuId : undefined"
+    :popovertarget="renderMenu ? menuId : undefined"
     :disabled="changing"
     :aria-busy="changing"
-    :style="`anchor-name: ${anchorName}`"
+    :style="renderMenu ? `anchor-name: ${anchorName}` : undefined"
+    @click="handleTriggerClick"
   >
     <span v-if="changing" class="loading loading-spinner loading-xs" aria-hidden="true" />
     <component
@@ -134,6 +138,7 @@ defineExpose({ closeMenu });
     </template>
   </button>
   <ul
+    v-if="renderMenu"
     :id="menuId"
     ref="menu"
     popover

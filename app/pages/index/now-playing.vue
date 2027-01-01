@@ -213,12 +213,12 @@ onBeforeRouteLeave(() => {
       class="pointer-events-none absolute inset-0 overflow-hidden"
     >
       <div
-        class="size-full bg-base-100 bg-linear-to-b from-primary/35 via-primary/15 via-45% to-transparent to-85%"
+        class="player-background size-full bg-base-100"
         :style="getNowPlayingTransitionStyle(transitionState, 'page', 'panel')"
       />
     </div>
     <div
-      class="relative flex min-h-0 flex-1 flex-col overflow-hidden max-md:pr-[var(--safe-area-inset-right,env(safe-area-inset-right,0px))] max-md:pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] max-md:pl-[var(--safe-area-inset-left,env(safe-area-inset-left,0px))] md:pb-6"
+        class="relative flex min-h-0 flex-1 flex-col overflow-hidden max-md:pr-[var(--safe-area-inset-right,env(safe-area-inset-right,0px))] max-md:pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] max-md:pl-[var(--safe-area-inset-left,env(safe-area-inset-left,0px))] md:pb-6"
       :style="getNowPlayingTransitionStyle(transitionState, 'page', 'pageContent')"
     >
       <header
@@ -251,11 +251,11 @@ onBeforeRouteLeave(() => {
       </header>
       <div
         v-if="track"
-        class="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-5 pb-2.5 sm:px-8"
+        class="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [container-type:size] px-6 py-2 sm:px-8"
       >
-        <div class="m-auto grid w-full max-w-sm shrink-0 gap-[clamp(0.875rem,2.2dvh,1.375rem)]">
+        <div class="player-layout m-auto grid w-full shrink-0 items-center">
           <div
-            class="relative grid place-items-center [--cover-width:min(18rem,42dvh)]"
+            class="relative grid min-w-0 place-items-center"
             :class="useFlipStage && 'perspective-[1000px]'"
           >
             <div
@@ -301,7 +301,7 @@ onBeforeRouteLeave(() => {
                         data-vt-now-playing-cover
                         :src="coverUrl"
                         :style="getNowPlayingTransitionStyle(transitionState, 'page', 'cover')"
-                        class="w-full rounded-[1.5rem]! shadow-xl shadow-base-content/15 ring-1 ring-base-content/8"
+                        class="w-full rounded-[1.5rem]! cover-shadow"
                       />
                       <span v-for="zone in 8" :key="zone" aria-hidden="true" />
                     </span>
@@ -332,147 +332,222 @@ onBeforeRouteLeave(() => {
               </div>
             </div>
           </div>
-          <div class="mt-4 min-w-0">
-            <button
-              type="button"
-              class="block w-fit max-w-full cursor-pointer rounded-field text-left select-none transition-opacity active:opacity-70 [@media(hover:hover)]:hover:opacity-75"
-              :aria-label="`查看 ${track.title} 歌曲详情`"
-              aria-haspopup="dialog"
-              :title="track.title"
-              :style="getNowPlayingTransitionStyle(transitionState, 'page', 'title')"
-              @click="openDetails"
-            >
-              <span
-                class="block truncate text-[clamp(1.375rem,5vw,1.625rem)] leading-tight font-bold tracking-tight"
+          <div class="player-controls grid min-w-0 grid-cols-1">
+            <div class="min-w-0">
+              <button
+                type="button"
+                class="block w-fit max-w-full cursor-pointer rounded-field text-left select-none transition-opacity active:opacity-70 [@media(hover:hover)]:hover:opacity-75"
+                :aria-label="`查看 ${track.title} 歌曲详情`"
+                aria-haspopup="dialog"
+                :title="track.title"
+                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'title')"
+                @click="openDetails"
               >
-                {{ track.title }}
-              </span>
-            </button>
-            <p class="mt-2 flex items-baseline gap-2 text-sm text-base-content/70">
-              <span
-                class="truncate"
-                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'artist')"
-              >
-                {{ track.artist }}<template v-if="track.album"> · 《{{ track.album }}》</template>
-              </span>
-              <span v-if="track.year != null" class="shrink-0 tabular-nums">
-                <span class="mr-1" aria-hidden="true">·</span>
-                {{ track.year }}年
-              </span>
-            </p>
-          </div>
-          <PlaybackProgress
-            ref="progressBar"
-            layout="stacked"
-            :transition-state="transitionState"
-            transition-owner="page"
-          />
-          <div class="flex items-center justify-center gap-6 sm:gap-8">
-            <AsyncButton
-              class="btn btn-ghost btn-circle btn-lg"
-              aria-label="上一首"
-              :aria-keyshortcuts="shortcutsEnabled ? 'Shift+ArrowLeft' : undefined"
-              :title="shortcutsEnabled ? '上一首（Shift + ←）' : undefined"
-              :style="getNowPlayingTransitionStyle(transitionState, 'page', 'prev')"
-              :action="() => player.step(-1)"
-            >
-              <template #icon>
-                <SkipBack
-                  class="size-6 shrink-0"
-                  :stroke-width="1.8"
-                  aria-hidden="true"
-                  fill="currentColor"
-                />
-              </template>
-            </AsyncButton>
-            <PlayPauseButton
-              data-now-playing-play-pause
-              class="btn btn-primary btn-circle relative size-16 shadow-lg shadow-primary/20"
-              icon-class="size-7"
-              :playing="playing"
-              :loading="loading"
-              :shortcuts-enabled="shortcutsEnabled"
-              :style="getNowPlayingTransitionStyle(transitionState, 'page', 'play')"
-              :action="player.toggle"
+                <span
+                  class="block truncate text-(length:--title-size) leading-tight font-bold tracking-tight"
+                >
+                  {{ track.title }}
+                </span>
+              </button>
+              <p class="mt-2 flex items-baseline gap-2 text-sm text-base-content/75 lg:text-base">
+                <span
+                  class="truncate"
+                  :style="getNowPlayingTransitionStyle(transitionState, 'page', 'artist')"
+                >
+                  {{ track.artist }}<template v-if="track.album"> · 《{{ track.album }}》</template>
+                </span>
+                <span v-if="track.year != null" class="shrink-0 tabular-nums">
+                  <span class="mr-1" aria-hidden="true">·</span>
+                  {{ track.year }}年
+                </span>
+              </p>
+            </div>
+            <PlaybackProgress
+              ref="progressBar"
+              layout="stacked"
+              :transition-state="transitionState"
+              transition-owner="page"
             />
-            <AsyncButton
-              class="btn btn-ghost btn-circle btn-lg"
-              aria-label="下一首"
-              :aria-keyshortcuts="shortcutsEnabled ? 'Shift+ArrowRight' : undefined"
-              :title="shortcutsEnabled ? '下一首（Shift + →）' : undefined"
-              :style="getNowPlayingTransitionStyle(transitionState, 'page', 'next')"
-              :action="() => player.step(1)"
-            >
-              <template #icon>
-                <SkipForward
-                  class="size-6 shrink-0"
-                  :stroke-width="1.8"
-                  aria-hidden="true"
-                  fill="currentColor"
-                />
-              </template>
-            </AsyncButton>
-          </div>
-          <div class="flex items-center justify-between gap-3 rounded-2xl bg-base-200/75 p-1">
-            <PlaybackModeMenu
-              ref="modeMenu"
-              variant="labeled"
-              :mode="mode"
-              :can-loop="queue.length > 1"
-              :changing="changingMode"
-              @select="selectMode"
-            />
-            <div class="flex min-w-0 max-w-32 flex-1 items-center gap-1 pr-3 text-base-content/70">
+            <div class="flex items-center justify-center gap-6 sm:gap-8 lg:gap-11">
               <AsyncButton
-                class="btn btn-ghost btn-circle btn-sm shrink-0"
-                :aria-label="muteLabel"
-                :title="muteLabel"
-                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'mute')"
-                :action="player.toggleMute"
+                class="btn btn-ghost btn-circle btn-lg text-primary"
+                aria-label="上一首"
+                :aria-keyshortcuts="shortcutsEnabled ? 'Shift+ArrowLeft' : undefined"
+                :title="shortcutsEnabled ? '上一首（Shift + ←）' : undefined"
+                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'prev')"
+                :action="() => player.step(-1)"
               >
                 <template #icon>
-                  <component
-                    :is="volume === 0 ? VolumeX : Volume2"
-                    class="size-4"
+                  <SkipBack
+                    class="size-6 shrink-0"
+                    :stroke-width="1.8"
                     aria-hidden="true"
+                    fill="currentColor"
                   />
                 </template>
               </AsyncButton>
-              <PlaybackSlider
-                aria-label="音量"
-                data-playback-volume
-                class="min-w-0 flex-1"
-                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'volume')"
-                :fill="volume"
-                max="1"
-                step="0.05"
-                :value="volume"
-                @input="player.setVolume"
+              <PlayPauseButton
+                data-now-playing-play-pause
+                class="btn btn-primary btn-circle relative size-16 border-0 shadow-lg shadow-primary/15 lg:size-[4.5rem]"
+                icon-class="size-7"
+                :playing="playing"
+                :loading="loading"
+                :shortcuts-enabled="shortcutsEnabled"
+                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'play')"
+                :action="player.toggle"
               />
+              <AsyncButton
+                class="btn btn-ghost btn-circle btn-lg text-primary"
+                aria-label="下一首"
+                :aria-keyshortcuts="shortcutsEnabled ? 'Shift+ArrowRight' : undefined"
+                :title="shortcutsEnabled ? '下一首（Shift + →）' : undefined"
+                :style="getNowPlayingTransitionStyle(transitionState, 'page', 'next')"
+                :action="() => player.step(1)"
+              >
+                <template #icon>
+                  <SkipForward
+                    class="size-6 shrink-0"
+                    :stroke-width="1.8"
+                    aria-hidden="true"
+                    fill="currentColor"
+                  />
+                </template>
+              </AsyncButton>
             </div>
-          </div>
-          <div
-            v-if="error || refreshingQueue"
-            class="flex items-center justify-between gap-2 text-sm text-error"
-            role="alert"
-          >
-            {{ error }}
-            <button
-              class="btn btn-xs"
-              :disabled="refreshingQueue"
-              :aria-busy="refreshingQueue"
-              @click="refreshQueue()"
-            >
-              <span
-                v-if="refreshingQueue"
-                class="loading loading-spinner loading-xs"
-                aria-hidden="true"
+            <div class="-ml-3 flex items-center justify-between gap-2">
+              <PlaybackModeMenu
+                ref="modeMenu"
+                variant="labeled"
+                :mode="mode"
+                :can-loop="queue.length > 1"
+                :changing="changingMode"
+                @select="selectMode"
               />
-              刷新队列
-            </button>
+              <div class="flex min-w-0 max-w-32 flex-1 items-center gap-1 text-primary">
+                <AsyncButton
+                  class="btn btn-ghost btn-circle size-11 shrink-0 text-primary"
+                  :aria-label="muteLabel"
+                  :title="muteLabel"
+                  :style="getNowPlayingTransitionStyle(transitionState, 'page', 'mute')"
+                  :action="player.toggleMute"
+                >
+                  <template #icon>
+                    <component
+                      :is="volume === 0 ? VolumeX : Volume2"
+                      class="size-5"
+                      aria-hidden="true"
+                    />
+                  </template>
+                </AsyncButton>
+                <PlaybackSlider
+                  aria-label="音量"
+                  data-playback-volume
+                  class="min-w-0 flex-1"
+                  :style="getNowPlayingTransitionStyle(transitionState, 'page', 'volume')"
+                  :fill="volume"
+                  max="1"
+                  step="0.05"
+                  :value="volume"
+                  @input="player.setVolume"
+                />
+              </div>
+            </div>
+            <div
+              v-if="error || refreshingQueue"
+              class="flex items-center justify-between gap-2 text-sm text-error"
+              role="alert"
+            >
+              {{ error }}
+              <button
+                class="btn btn-xs"
+                :disabled="refreshingQueue"
+                :aria-busy="refreshingQueue"
+                @click="refreshQueue()"
+              >
+                <span
+                  v-if="refreshingQueue"
+                  class="loading loading-spinner loading-xs"
+                  aria-hidden="true"
+                />
+                刷新队列
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.player-background {
+  background-image:
+    radial-gradient(
+      ellipse at 10% 0%,
+      color-mix(in oklab, var(--color-primary) 24%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 25% 90%,
+      color-mix(in oklab, var(--color-primary) 32%, transparent),
+      transparent 54%
+    ),
+    radial-gradient(
+      ellipse at 100% 55%,
+      color-mix(in oklab, var(--color-primary) 10%, transparent),
+      transparent 65%
+    );
+}
+
+.cover-shadow {
+  box-shadow:
+    0 1.25rem 2.5rem -1rem color-mix(in oklab, var(--color-primary) 32%, transparent),
+    0 0.5rem 1rem -0.5rem color-mix(in oklab, var(--color-primary) 24%, transparent);
+}
+
+.player-layout {
+  --cover-width: clamp(8rem, min(22rem, 43dvh, 100cqh - 18rem), 94%);
+  --title-size: clamp(1.375rem, 6vw, 1.875rem);
+  max-width: 25rem;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: clamp(1.5rem, 4dvh, 3rem);
+}
+
+.player-controls {
+  gap: clamp(0.75rem, 2.5dvh, 1.75rem);
+}
+
+@container (min-width: 52rem) or ((min-width: 30rem) and (orientation: landscape)) {
+  .player-layout {
+    --cover-width: min(100%, 94cqh);
+    --title-size: clamp(1.5rem, 3.8cqw, 3rem);
+    grid-template-columns: minmax(0, 0.93fr) minmax(0, 1fr);
+    max-width: min(max(34rem, 84cqw), 72rem, 140dvh);
+    column-gap: min(5cqw, 5rem);
+  }
+
+  .player-controls {
+    gap: clamp(1rem, 3.8dvh, 2.5rem);
+  }
+}
+
+@container (max-height: 26rem) and (orientation: landscape) {
+  .player-layout {
+    max-width: min(100%, 44rem);
+    grid-template-columns: minmax(0, 0.93fr) minmax(16rem, 1fr);
+    --title-size: 1.375rem;
+  }
+  .player-controls {
+    gap: 0.5rem;
+  }
+}
+@container (max-height: 14.5rem) and (orientation: landscape) {
+  .player-controls {
+    gap: 0.125rem;
+  }
+  [data-now-playing-play-pause] {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
+}
+</style>

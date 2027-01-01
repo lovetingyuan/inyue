@@ -175,6 +175,7 @@ defineExpose({ open, openEdit, openPlaylists, openDelete });
 
 <template>
   <dialog
+    v-if="panel"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     :aria-label="panel === 'details' ? '歌曲详情' : panel === 'delete' ? '删除歌曲' : '编辑歌曲'"

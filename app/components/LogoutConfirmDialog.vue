@@ -2,12 +2,13 @@
 import { useAppStore } from "~/stores/app";
 import { useSessionStore } from "~/stores/session";
 import { showMusicDialog } from "~/utils/music-dialog";
-import { useId, useTemplateRef } from "vue";
+import { nextTick, ref, useId, useTemplateRef } from "vue";
 defineOptions({ name: "LogoutConfirmDialog" });
 
 const props = defineProps<{ releasePlayer?: () => Promise<void> | undefined }>();
 const session = useSessionStore();
 const app = useAppStore();
+const renderDialog = ref(false);
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const titleId = useId();
 
@@ -22,12 +23,17 @@ async function confirmLogout() {
 }
 
 defineExpose({
-  open: () => showMusicDialog(dialog.value),
+  open: async () => {
+    renderDialog.value = true;
+    await nextTick();
+    showMusicDialog(dialog.value);
+  },
 });
 </script>
 
 <template>
   <dialog
+    v-if="renderDialog"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     :aria-labelledby="titleId"

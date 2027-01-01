@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { showMusicDialog } from "~/utils/music-dialog";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { X } from "@lucide/vue";
 import { Capacitor } from "@capacitor/core";
 const props = defineProps<{
@@ -16,7 +16,15 @@ const artwork = computed(() =>
     : (props.src ?? undefined),
 );
 const broken = ref(false);
+const renderPreview = ref(false);
 const preview = useTemplateRef("preview");
+
+async function openPreview() {
+  renderPreview.value = true;
+  await nextTick();
+  showMusicDialog(preview.value);
+}
+
 watch(
   () => props.src,
   () => {
@@ -52,9 +60,9 @@ watch(
       class="pointer-events-auto absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       aria-label="查看封面大图"
       aria-haspopup="dialog"
-      @click="showMusicDialog(preview)"
+      @click="openPreview"
     />
-    <Teleport v-if="zoomable && src && !broken" to="body">
+    <Teleport v-if="renderPreview && zoomable && src && !broken" to="body">
       <dialog ref="preview" class="modal" aria-label="封面大图" data-resume-preview>
         <div class="modal-box relative w-fit max-w-[90vw] p-0">
           <img :src="artwork" alt="封面大图" class="max-h-[85dvh] max-w-full object-contain" />

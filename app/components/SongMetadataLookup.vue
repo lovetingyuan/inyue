@@ -4,7 +4,7 @@ import { useMusicApi } from "~/composables/useMusicApi";
 import { formatMusicTime } from "~/utils/format-music-time";
 import { showMusicDialog } from "~/utils/music-dialog";
 import { fetchCoverBlobDirect, searchItunesMetadataDirect } from "~/utils/song-metadata-lookup";
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { Sparkles, X } from "@lucide/vue";
 import { coverMaxBytes } from "~~/shared/library-limits";
 import type {
@@ -158,7 +158,10 @@ async function lookup() {
       await selectCandidate(items[0]);
       return;
     }
-    showMusicDialog(picker.value);
+    await nextTick();
+    if (!controller.signal.aborted) {
+      showMusicDialog(picker.value);
+    }
   } catch (cause) {
     if (isAbortError(cause) || controller.signal.aborted) {
       return;
@@ -290,7 +293,7 @@ async function selectCandidate(candidate: SongMetadataCandidate) {
     {{ searching ? "搜索中" : applyingId ? "填充中" : "自动填充" }}
   </button>
 
-  <Teleport to="body">
+  <Teleport v-if="results.length > 1" to="body">
     <dialog
       ref="picker"
       class="modal"

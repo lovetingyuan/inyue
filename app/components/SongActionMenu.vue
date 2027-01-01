@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, useId, useTemplateRef } from "vue";
+import { createMenuTriggerHandler } from "~/utils/menu-trigger";
+import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef } from "vue";
 import { Download, Ellipsis, Info, ListPlus, Pencil, Share2, Trash2 } from "@lucide/vue";
 import type { SongLayout } from "~/types/song-layout";
 import type { SongListItem } from "~~/shared/types/library";
@@ -31,6 +32,8 @@ const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 const menuId = `song-menu-${rawId}`;
 const anchorName = `--${menuId}`;
 const menu = useTemplateRef<HTMLElement>("menu");
+const renderMenu = ref(false);
+const handleTriggerClick = createMenuTriggerHandler(renderMenu);
 const open = ref(false);
 const downloadDisabled = computed(() => props.downloading || (props.offline && !props.cached));
 const shareDisabled = computed(() => props.sharing || (props.offline && !props.cached));
@@ -47,16 +50,18 @@ const triggerClass = computed(() => {
   ];
 });
 
-let reopenOnLightDismiss = false;
 let releaseListenerController: AbortController | undefined;
 
 function clearReleasePreservation() {
-  reopenOnLightDismiss = false;
   releaseListenerController?.abort();
   releaseListenerController = undefined;
 }
 
-function openMenu(options: { fromLongPress?: boolean } = {}) {
+async function openMenu(options: { fromLongPress?: boolean } = {}) {
+  if (!renderMenu.value) {
+    renderMenu.value = true;
+    await nextTick();
+  }
   const element = menu.value;
   if (!element) {
     return;
@@ -66,15 +71,25 @@ function openMenu(options: { fromLongPress?: boolean } = {}) {
     const controller = new AbortController();
     releaseListenerController = controller;
     const armReopenOnRelease = () => {
-      releaseListenerController = undefined;
-      controller.abort();
-      if (!menu.value?.matches(":popover-open")) {
-        return;
-      }
-      reopenOnLightDismiss = true;
-      queueMicrotask(() => {
-        reopenOnLightDismiss = false;
-      });
+      // Light dismissal can occur on pointerup or just before the synthetic click.
+      const once = { once: true, signal: controller.signal };
+      window.addEventListener("pointerdown", clearReleasePreservation, once);
+      window.addEventListener("keydown", clearReleasePreservation, once);
+      element.addEventListener(
+        "beforetoggle",
+        () => {
+          window.setTimeout(() => {
+            if (controller.signal.aborted || menu.value !== element) {
+              return;
+            }
+            clearReleasePreservation();
+            if (!element.matches(":popover-open")) {
+              element.showPopover();
+            }
+          }, 0);
+        },
+        once,
+      );
     };
     window.addEventListener("pointerup", armReopenOnRelease, {
       once: true,
@@ -98,19 +113,6 @@ function closeMenu() {
   if (element?.matches(":popover-open")) {
     element.hidePopover();
   }
-}
-
-function handleBeforeToggle(event: ToggleEvent) {
-  if (!reopenOnLightDismiss || event.newState !== "closed") {
-    return;
-  }
-  reopenOnLightDismiss = false;
-  queueMicrotask(() => {
-    const element = menu.value;
-    if (element && !element.matches(":popover-open")) {
-      element.showPopover();
-    }
-  });
 }
 
 function syncOpenState() {
@@ -154,9 +156,10 @@ function select(action: "details" | "edit" | "playlists" | "share" | "download" 
     :aria-label="`${song.title} 更多操作`"
     aria-haspopup="menu"
     :aria-expanded="open"
-    :aria-controls="menuId"
-    :popovertarget="menuId"
-    :style="`anchor-name: ${anchorName}`"
+    :aria-controls="renderMenu ? menuId : undefined"
+    :popovertarget="renderMenu ? menuId : undefined"
+    :style="renderMenu ? `anchor-name: ${anchorName}` : undefined"
+    @click="handleTriggerClick"
   >
     <span
       v-if="downloading || sharing"
@@ -171,6 +174,7 @@ function select(action: "details" | "edit" | "playlists" | "share" | "download" 
     />
   </button>
   <ul
+    v-if="renderMenu"
     :id="menuId"
     ref="menu"
     popover
@@ -179,7 +183,6 @@ function select(action: "details" | "edit" | "playlists" | "share" | "download" 
     :aria-label="`${song.title} 操作菜单`"
     class="dropdown dropdown-end menu my-1 w-40 rounded-box border border-base-300/80 bg-base-100 p-1.5 shadow-lg [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
     :style="`position-anchor: ${anchorName}`"
-    @beforetoggle="handleBeforeToggle"
     @toggle="syncOpenState"
   >
     <li role="none">

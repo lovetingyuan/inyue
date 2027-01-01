@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createMenuTriggerHandler } from "~/utils/menu-trigger";
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { Clock, Plus, Timer, TimerOff } from "@lucide/vue";
 import { storeToRefs } from "pinia";
@@ -20,6 +21,8 @@ const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 const menuId = `sleep-timer-menu-${rawId}`;
 const anchorName = `--${menuId}`;
 const menu = useTemplateRef<HTMLElement>("menu");
+const renderMenu = ref(false);
+const handleTriggerClick = createMenuTriggerHandler(renderMenu);
 const open = ref(false);
 
 const disabled = computed(() => mode.value === "single-stop");
@@ -87,10 +90,11 @@ defineExpose({ closeMenu });
     :title="triggerLabel"
     aria-haspopup="menu"
     :aria-expanded="open"
-    :aria-controls="menuId"
-    :popovertarget="disabled ? undefined : menuId"
+    :aria-controls="renderMenu ? menuId : undefined"
+    :popovertarget="renderMenu ? menuId : undefined"
     :disabled="disabled"
-    :style="`anchor-name: ${anchorName}`"
+    :style="renderMenu ? `anchor-name: ${anchorName}` : undefined"
+    @click="handleTriggerClick"
   >
     <Timer
       :class="sleepTimerActive ? 'size-4 shrink-0' : 'size-5 shrink-0'"
@@ -112,6 +116,7 @@ defineExpose({ closeMenu });
     </span>
   </button>
   <ul
+    v-if="renderMenu"
     :id="menuId"
     ref="menu"
     popover

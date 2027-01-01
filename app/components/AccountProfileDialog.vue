@@ -161,6 +161,7 @@ defineExpose({ open });
 
 <template>
   <dialog
+    v-if="original"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     :aria-labelledby="`${fieldId}-title`"
@@ -168,7 +169,7 @@ defineExpose({ open });
     @close="clearDraft"
   >
     <div class="modal-box safe-panel sm:max-w-md">
-      <form v-if="original" class="grid gap-3" novalidate @submit.prevent="save">
+      <form class="grid gap-3" novalidate @submit.prevent="save">
         <h2 :id="`${fieldId}-title`" class="text-lg font-semibold">编辑资料</h2>
         <fieldset class="grid min-w-0 gap-3" :disabled="saving || app.offline">
           <div class="flex items-center gap-3">

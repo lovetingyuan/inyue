@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { Download, ExternalLink, PackageCheck } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import { useUpdateStore } from "~/stores/update";
@@ -16,6 +16,7 @@ const {
   readyToInstall,
   isAndroidNative,
 } = storeToRefs(update);
+const renderDialog = ref(false);
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 
 const publishedDate = computed(() => {
@@ -79,13 +80,18 @@ function close() {
 }
 
 defineExpose({
-  open: () => showMusicDialog(dialog.value),
+  open: async () => {
+    renderDialog.value = true;
+    await nextTick();
+    showMusicDialog(dialog.value);
+  },
   close,
 });
 </script>
 
 <template>
   <dialog
+    v-if="renderDialog"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="app-update-title"

@@ -23,6 +23,7 @@ const player = usePlayerStore();
 const selecting = ref(false);
 const vtActive = ref(false);
 
+const renderDialog = ref(false);
 const dialog = useTemplateRef("dialog");
 const list = useTemplateRef("list");
 const open = ref(false);
@@ -137,7 +138,9 @@ function handleClose() {
 }
 
 defineExpose({
-  open: () => {
+  open: async () => {
+    renderDialog.value = true;
+    await nextTick();
     showMusicDialog(dialog.value);
     open.value = Boolean(dialog.value?.open);
   },
@@ -148,6 +151,7 @@ defineExpose({
 
 <template>
   <dialog
+    v-if="renderDialog"
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="queue-title"
