@@ -1,11 +1,4 @@
-import {
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  sqliteView,
-  text,
-} from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, real, sqliteTable, sqliteView, text } from "drizzle-orm/sqlite-core";
 
 export const files = sqliteTable("library_file", {
   id: text().primaryKey().notNull(),

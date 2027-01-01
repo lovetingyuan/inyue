@@ -209,9 +209,7 @@ if (import.meta.client && app.native) {
     ([enabled, generation], previous) => {
       const accountChanged = previous !== undefined && generation !== previous[1];
       void import("capacitor-android-resume-preview")
-        .then(({ ResumePreview }) =>
-          ResumePreview.setEnabled({ enabled, reset: accountChanged }),
-        )
+        .then(({ ResumePreview }) => ResumePreview.setEnabled({ enabled, reset: accountChanged }))
         .catch(() => {});
     },
     { immediate: true },

@@ -53,7 +53,10 @@ function evaluateCubicBezier(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D,
   };
 }
 
-function buildSongPlayArcKeyframes(sourceRect: DOMRect, targetRect: DOMRect): Keyframe[] | undefined {
+function buildSongPlayArcKeyframes(
+  sourceRect: DOMRect,
+  targetRect: DOMRect,
+): Keyframe[] | undefined {
   const x0 = sourceRect.left + sourceRect.width / 2;
   const y0 = sourceRect.top + sourceRect.height / 2;
   const x1 = targetRect.left + targetRect.width / 2;

@@ -9,7 +9,9 @@ export const openSongDetailsDialogKey: InjectionKey<
 const dialogs = shallowReactive<{ element: HTMLDialogElement }[]>([]);
 // Only explicitly allowed music views may appear in the native resume preview.
 export const dialogBlocksResumePreview = computed(() =>
-  dialogs.some(({ element }) => element.isConnected && !element.hasAttribute("data-resume-preview")),
+  dialogs.some(
+    ({ element }) => element.isConnected && !element.hasAttribute("data-resume-preview"),
+  ),
 );
 
 export function showMusicDialog(dialog?: HTMLDialogElement | null) {

@@ -359,7 +359,11 @@ export function useArtistFavoriteToggle() {
       queryCache.setQueryData(key, updated);
     }
     if (session.offlineScope && library.cachedPlaylists?.scope === session.offlineScope) {
-      const nextCached = updateArtistFavoritedAt(library.cachedPlaylists.summary, name, favoritedAt);
+      const nextCached = updateArtistFavoritedAt(
+        library.cachedPlaylists.summary,
+        name,
+        favoritedAt,
+      );
       library.cachedPlaylists = { scope: session.offlineScope, summary: nextCached };
       updated ??= nextCached;
     }

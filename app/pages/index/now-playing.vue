@@ -218,7 +218,7 @@ onBeforeRouteLeave(() => {
       />
     </div>
     <div
-        class="relative flex min-h-0 flex-1 flex-col overflow-hidden max-md:pr-[var(--safe-area-inset-right,env(safe-area-inset-right,0px))] max-md:pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] max-md:pl-[var(--safe-area-inset-left,env(safe-area-inset-left,0px))] md:pb-6"
+      class="relative flex min-h-0 flex-1 flex-col overflow-hidden max-md:pr-[var(--safe-area-inset-right,env(safe-area-inset-right,0px))] max-md:pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] max-md:pl-[var(--safe-area-inset-left,env(safe-area-inset-left,0px))] md:pb-6"
       :style="getNowPlayingTransitionStyle(transitionState, 'page', 'pageContent')"
     >
       <header
