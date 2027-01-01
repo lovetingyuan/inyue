@@ -1,5 +1,5 @@
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle b/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
-index bc57500..abfcf4f 100644
+index df2b93c..9c7b74d 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
 +++ b/node_modules/@dwbn/capacitor-plugin-playlist/android/build.gradle
 @@ -9,7 +9,9 @@ buildscript {
@@ -13,15 +13,6 @@ index bc57500..abfcf4f 100644
      }
  }
  
-@@ -83,7 +85,7 @@ dependencies {
-     testImplementation "org.json:json:20260814"
-     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
--    implementation "androidx.core:core-ktx:1.17.0"
-+    implementation "androidx.core:core:${rootProject.ext.has('androidxCoreVersion') ? rootProject.ext.androidxCoreVersion : '1.19.1'}"
- 
-     def media3Version = '1.11.1'
-     implementation "androidx.media3:media3-exoplayer:$media3Version"
 diff --git a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt b/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt
 index 18b7ff9..55069ab 100644
 --- a/node_modules/@dwbn/capacitor-plugin-playlist/android/src/main/java/org/dwbn/plugins/playlist/PlaylistPlugin.kt
