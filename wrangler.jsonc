@@ -16,6 +16,7 @@
       "migrations_dir": "server/database/migrations",
     },
   ],
+  "images": { "binding": "IMAGES" },
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "music-library-media" }],
   "triggers": { "crons": ["*/15 * * * *"] },
   "assets": {
@@ -41,6 +42,7 @@
           "migrations_dir": "server/database/migrations",
         },
       ],
+      "images": { "binding": "IMAGES" },
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "inyue" }],
       "vars": {
         "NUXT_PUBLIC_SITE_URL": "https://inyue.tingyuan.nz",

@@ -1,4 +1,5 @@
 import {
+  getQuery,
   getRequestHeader,
   removeResponseHeader,
   sendNoContent,
@@ -7,9 +8,19 @@ import {
   setResponseHeaders,
   setResponseStatus,
 } from "h3";
+import type { CoverImagesBinding } from "../../_cloudflare/env";
 import type { H3Event } from "h3";
 import { mediaRange } from "./media-range";
 import type { MediaBucket } from "../types/integration-media";
+
+function isImagesBinding(binding: unknown): binding is CoverImagesBinding {
+  return (
+    typeof binding === "object" &&
+    binding !== null &&
+    "input" in binding &&
+    typeof binding.input === "function"
+  );
+}
 
 export async function serveMedia(
   event: H3Event,
@@ -19,6 +30,37 @@ export async function serveMedia(
   knownSize?: number,
 ) {
   const header = getRequestHeader(event, "range");
+  const images = event.context.cloudflare?.env.IMAGES;
+  if (
+    contentType.startsWith("image/") &&
+    getQuery(event).thumbnail === "1" &&
+    isImagesBinding(images)
+  ) {
+    const source = await bucket.get(key, {});
+    if (!source) {
+      return sendNoContent(event, 404);
+    }
+    try {
+      const result = await images
+        .input(source.body)
+        .transform({ width: 160, height: 160, fit: "cover" })
+        .output({ format: "image/webp", quality: 80 });
+      const thumbnail = await result.response().arrayBuffer();
+      setResponseHeaders(event, {
+        "content-type": result.contentType(),
+        "content-length": thumbnail.byteLength,
+        "x-content-type-options": "nosniff",
+        "cache-control": "private, no-store",
+      });
+      if (event.method === "HEAD") {
+        setResponseHeader(event, "x-music-content-length", thumbnail.byteLength);
+        return sendNoContent(event, 200);
+      }
+      return new Uint8Array(thumbnail);
+    } catch (error) {
+      console.warn("Cover thumbnail unavailable, serving original", error);
+    }
+  }
   if (event.method !== "HEAD" && !header && knownSize === undefined) {
     const body = await bucket.get(key, {});
     if (!body) {

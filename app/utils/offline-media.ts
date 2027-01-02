@@ -17,7 +17,7 @@ const idPattern = /^[\da-f-]{36}$/;
 const nativeMedia = registerPlugin<NativeOfflineMediaPlugin>("OfflineMedia");
 const audioChanges = useEventBus<string>(offlineAudioChanged);
 
-type Kind = "audio" | "cover";
+type Kind = "audio" | "cover" | "thumb";
 
 interface MediaEntry {
   name: string;
@@ -253,6 +253,7 @@ export function readOfflineMedia(scope: string, kind: Kind, id: string) {
 export async function readOfflineCovers(
   scope: string,
   ids: readonly string[],
+  kind: "cover" | "thumb" = "cover",
 ): Promise<Record<string, Blob | string>> {
   if (!ids.length) {
     return {};
@@ -266,7 +267,7 @@ export async function readOfflineCovers(
       const { uris } = await nativeMedia.readMany({
         owner,
         legacyScope: scope,
-        kind: "cover",
+        kind,
         ids: [...ids],
       });
       if ((await readOfflineOwner(scope)) !== owner) {
@@ -284,7 +285,7 @@ export async function readOfflineCovers(
         Promise.all(
           ids.map(async (id) => {
             const entry = await idbResult<MediaEntry | undefined>(
-              store.get(mediaKey(scope, `cover-${id}`)),
+              store.get(mediaKey(scope, `${kind}-${id}`)),
             );
             return [id, entry] as const;
           }),

@@ -213,7 +213,7 @@ onBeforeRouteLeave(() => {
       class="pointer-events-none absolute inset-0 overflow-hidden"
     >
       <div
-        class="player-background size-full bg-base-100"
+        class="player-background relative size-full overflow-hidden bg-base-100"
         :style="getNowPlayingTransitionStyle(transitionState, 'page', 'panel')"
       />
     </div>
@@ -484,12 +484,12 @@ onBeforeRouteLeave(() => {
   background-image:
     radial-gradient(
       ellipse at 10% 0%,
-      color-mix(in oklab, var(--color-primary) 24%, transparent),
+      color-mix(in oklab, var(--color-primary) 14%, transparent),
       transparent 58%
     ),
     radial-gradient(
       ellipse at 25% 90%,
-      color-mix(in oklab, var(--color-primary) 32%, transparent),
+      color-mix(in oklab, var(--color-primary) 18%, transparent),
       transparent 54%
     ),
     radial-gradient(
@@ -497,6 +497,46 @@ onBeforeRouteLeave(() => {
       color-mix(in oklab, var(--color-primary) 10%, transparent),
       transparent 65%
     );
+}
+
+.player-background::before,
+.player-background::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 47% 24% at 48% 28%,
+      color-mix(in oklab, var(--color-primary) 48%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 32% 30% at 66% 64%,
+      color-mix(in oklab, var(--color-primary) 36%, transparent),
+      transparent
+    );
+  animation: smoke-drift 11s ease-in-out -2s infinite alternate;
+}
+
+.player-background::after {
+  rotate: 180deg;
+  animation-duration: 15s;
+  animation-delay: -10s;
+}
+
+@keyframes smoke-drift {
+  from {
+    transform: translate(-34%, -17%) rotate(-18deg);
+    opacity: 0.8;
+  }
+  45% {
+    transform: translate(29%, -6%) rotate(28deg) scale(1.2, 0.9);
+    opacity: 0.85;
+  }
+  to {
+    transform: translate(-24%, 30%) rotate(-34deg) scale(0.9, 1.15);
+    opacity: 1;
+  }
 }
 
 .cover-shadow {

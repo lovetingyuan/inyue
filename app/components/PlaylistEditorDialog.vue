@@ -2,7 +2,7 @@
 import { showMusicDialog } from "~/utils/music-dialog";
 import { libraryError, libraryFormError } from "~/utils/library-error";
 import { useAppStore } from "~/stores/app";
-import { usePlaylistState } from "~/composables/useLibraryQueries";
+import { useCoverQuery, usePlaylistState } from "~/composables/useLibraryQueries";
 import { useLibraryDelete, usePlaylistSave } from "~/composables/useLibraryMutations";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, nextTick, reactive, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
@@ -12,11 +12,14 @@ import { coverMaxBytes } from "~~/shared/library-limits";
 import type { Playlist } from "~~/shared/types/library";
 
 const app = useAppStore();
-const { playlists, covers } = usePlaylistState();
+const { playlists } = usePlaylistState();
 const dialog = useTemplateRef("dialog");
 const panel = ref<"playlist" | "delete">();
 const playlistName = ref("");
 const playlistEdit = ref<Playlist>();
+const { urls: covers } = useCoverQuery(() =>
+  playlistEdit.value?.coverId ? [playlistEdit.value.coverId] : [],
+);
 const playlistAfterId = ref("");
 const initialAfterId = ref("");
 const playlistCover = shallowRef<File>();

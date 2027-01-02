@@ -11,7 +11,7 @@ test("Worker auth, library, media and migrations", async (t) => {
   const image = new File(
     [
       Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfcQAAAAASUVORK5CYII=",
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMwTptpnDaTAUIBAB/uBMm6iK1UAAAAAElFTkSuQmCC",
         "base64",
       ),
     ],
@@ -318,6 +318,14 @@ test("Worker auth, library, media and migrations", async (t) => {
     audio.size + 2 * image.size,
   );
   const oldPlaylistCover = `/api/media/${playlist.coverId}`;
+  const thumbnail = oldPlaylistCover + "?thumbnail=1";
+  await check(await call(thumbnail), 403);
+  const preview = await check(await call(thumbnail, { headers: first }), 200);
+  assert.equal(preview.headers.get("content-type"), "image/webp");
+  assert.equal(
+    (await preview.arrayBuffer()).byteLength,
+    Number(preview.headers.get("content-length")),
+  );
   const replacedPlaylist = await (
     await check(
       await multipart(

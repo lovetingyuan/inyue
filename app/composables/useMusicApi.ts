@@ -185,14 +185,13 @@ export function useMusicApi() {
     }
   }
 
-  function mediaUrl(fileId: string) {
+  function mediaUrl(fileId: string, thumbnail = false) {
     if (!fileId) {
       return "";
     }
+    const path = `/api/media/${fileId}${thumbnail ? "?thumbnail=1" : ""}`;
     if (!native) {
-      return import.meta.client
-        ? new URL(`/api/media/${fileId}`, location.origin).href
-        : `/api/media/${fileId}`;
+      return import.meta.client ? new URL(path, location.origin).href : path;
     }
     const session = useSessionStore(pinia);
     session.ensureFreshMediaAuth();
@@ -201,7 +200,7 @@ export function useMusicApi() {
       return "";
     }
     const origin = apiOrigin() || location.origin;
-    return `${origin}/api/media/${fileId}?${query}`;
+    return `${origin}${path}${thumbnail ? "&" : "?"}${query}`;
   }
 
   return { apiOrigin, mediaUrl, native, request, signIn, signOut };

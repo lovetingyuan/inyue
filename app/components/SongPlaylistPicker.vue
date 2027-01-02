@@ -2,7 +2,11 @@
 import { showMusicDialog } from "~/utils/music-dialog";
 import { libraryError } from "~/utils/library-error";
 import { useAppStore } from "~/stores/app";
-import { usePlaylistState, useSongDetailsState } from "~/composables/useLibraryQueries";
+import {
+  useCoverQuery,
+  usePlaylistState,
+  useSongDetailsState,
+} from "~/composables/useLibraryQueries";
 import { useSongMembershipSave } from "~/composables/useLibraryMutations";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
@@ -12,7 +16,7 @@ const props = defineProps<{ initialSong?: SongDetailsPreview }>();
 const emit = defineEmits<{ close: [] }>();
 const { data: details } = useSongDetailsState();
 const song = computed(() => details.value ?? props.initialSong);
-const { playlists, covers } = usePlaylistState();
+const { playlists } = usePlaylistState();
 const membership = useSongMembershipSave();
 const dialog = useTemplateRef("dialog");
 const list = useTemplateRef("list");
@@ -25,6 +29,10 @@ const error = ref("");
 const playlistErrors = ref(new Map<string, string>());
 const partialSave = ref(false);
 const opened = ref(false);
+const { urls: covers } = useCoverQuery(
+  () => (opened.value ? playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])) : []),
+  "thumb",
+);
 const changes = computed(() => {
   const saved = new Set(song.value?.playlistIds);
   return playlists.value.filter(({ id }) => selected.value.has(id) !== saved.has(id));

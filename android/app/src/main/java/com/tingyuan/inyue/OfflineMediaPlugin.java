@@ -1554,7 +1554,7 @@ public class OfflineMediaPlugin extends Plugin {
     }
 
     private static boolean validKind(String kind) {
-        return "audio".equals(kind) || "cover".equals(kind);
+        return "audio".equals(kind) || "cover".equals(kind) || "thumb".equals(kind);
     }
 
     private static int maxBytes(String kind) {
@@ -1592,11 +1592,11 @@ public class OfflineMediaPlugin extends Plugin {
             String id = name.substring(6, name.length() - 4);
             return validId(id) ? "audio" : null;
         }
-        if (name.startsWith("cover-")) {
+        if (name.startsWith("cover-") || name.startsWith("thumb-")) {
             for (String ext : COVERS) {
                 if (name.endsWith(ext)) {
                     String id = name.substring(6, name.length() - ext.length());
-                    return validId(id) ? "cover" : null;
+                    return validId(id) ? name.substring(0, 5) : null;
                 }
             }
         }

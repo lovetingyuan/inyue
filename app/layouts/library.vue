@@ -343,7 +343,10 @@ if (native.value) {
           >
             <Plus class="size-5 shrink-0" :stroke-width="1.8" aria-hidden="true" /> 新增歌曲
           </NuxtLink>
-          <PlaylistNavigation @edit="playlistEditor?.open($event)" />
+          <PlaylistNavigation
+            :load-covers="desktop || drawerOpen"
+            @edit="playlistEditor?.open($event)"
+          />
         </nav>
         <div v-if="account" class="mt-auto shrink-0 border-t border-base-300 p-2">
           <NuxtLink

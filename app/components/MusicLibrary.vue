@@ -118,13 +118,20 @@ const skeletonCount = computed(() =>
   ),
 );
 const { isLoading: loading } = songQuery;
-const playlistCovers = useCoverQuery(() =>
-  playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
+const playlistCoverId = computed(() =>
+  term.value || artist.value
+    ? undefined
+    : playlists.value.find((item) => item.id === playlist.value)?.coverId,
 );
-const songCovers = useCoverQuery(() =>
-  songs.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
+const playlistCovers = useCoverQuery(
+  () => (playlistCoverId.value ? [playlistCoverId.value] : []),
+  "thumb",
 );
-const coverUrls = computed(() => ({ ...playlistCovers.urls.value, ...songCovers.urls.value }));
+const songCovers = useCoverQuery(
+  () => songs.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
+  "thumb",
+);
+const coverUrls = songCovers.urls;
 const error = computed(() => {
   const cause =
     songQuery.error.value ??
@@ -148,13 +155,9 @@ const title = computed(() =>
         ? "默认歌单"
         : (playlists.value.find((item) => item.id === playlist.value)?.name ?? "所有歌曲"),
 );
-const playlistCoverUrl = computed(() => {
-  if (term.value || artist.value) {
-    return undefined;
-  }
-  const id = playlists.value.find((item) => item.id === playlist.value)?.coverId;
-  return id ? coverUrls.value[id] : undefined;
-});
+const playlistCoverUrl = computed(() =>
+  playlistCoverId.value ? playlistCovers.urls.value[playlistCoverId.value] : undefined,
+);
 
 async function reloadLibrary() {
   const [songsResult] = await Promise.all([songQuery.refetch(), retryPlaylists()]);

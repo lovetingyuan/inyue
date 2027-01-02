@@ -11,4 +11,4 @@ declare module "h3" {
   }
 }
 
-export {};
+export type CoverImagesBinding = Pick<Env["IMAGES"], "input">;

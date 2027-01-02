@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useLibraryStore } from "~/stores/library";
 import { useAppStore } from "~/stores/app";
-import { usePlaylistState } from "~/composables/useLibraryQueries";
+import { useCoverQuery, usePlaylistState } from "~/composables/useLibraryQueries";
 import { useArtistFavoriteToggle } from "~/composables/useLibraryMutations";
 import MusicArtwork from "~/components/MusicArtwork.vue";
 import { TransitionGroup, computed, ref, useId, useTemplateRef } from "vue";
@@ -13,12 +13,18 @@ defineOptions({ name: "PlaylistNavigation" });
 
 type NavigationTab = "playlists" | "artists";
 
-const { playlists, artists, allCount, defaultCount, covers } = usePlaylistState();
+const { playlists, artists, allCount, defaultCount } = usePlaylistState();
 const { toggle: toggleArtistFavorite } = useArtistFavoriteToggle();
 const app = useAppStore();
 const library = useLibraryStore();
 const router = useRouter();
 const activeTab = ref<NavigationTab>("playlists");
+const props = defineProps<{ loadCovers: boolean }>();
+const { urls: covers } = useCoverQuery(
+  () =>
+    props.loadCovers ? playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])) : [],
+  "thumb",
+);
 const playlistsTabId = useId();
 const artistsTabId = useId();
 const playlistsPanelId = useId();
@@ -79,7 +85,7 @@ function handleArtistFavorite(item: ArtistSummary) {
       class="btn btn-ghost mx-3 shrink-0 justify-start gap-3 border-transparent px-3 font-medium"
       :class="
         selectedPlaylist === ''
-          ? 'bg-primary/10 text-primary'
+          ? 'bg-primary/10 text-base-content'
           : 'hover:bg-base-content/5 active:bg-base-content/10'
       "
       :aria-current="selectedPlaylist === '' ? 'true' : undefined"
@@ -110,7 +116,7 @@ function handleArtistFavorite(item: ArtistSummary) {
           role="tab"
           class="tab font-semibold"
           :class="
-            activeTab === 'playlists' ? 'tab-active text-base-content' : 'text-base-content/65'
+            activeTab === 'playlists' ? 'tab-active text-base-content' : 'text-base-content/80'
           "
           :aria-selected="activeTab === 'playlists'"
           :aria-controls="playlistsPanelId"
@@ -125,7 +131,7 @@ function handleArtistFavorite(item: ArtistSummary) {
           type="button"
           role="tab"
           class="tab font-semibold"
-          :class="activeTab === 'artists' ? 'tab-active text-base-content' : 'text-base-content/65'"
+          :class="activeTab === 'artists' ? 'tab-active text-base-content' : 'text-base-content/80'"
           :aria-selected="activeTab === 'artists'"
           :aria-controls="artistsPanelId"
           :tabindex="activeTab === 'artists' ? 0 : -1"
@@ -158,7 +164,7 @@ function handleArtistFavorite(item: ArtistSummary) {
         :style="{ '--i': 0 }"
         :class="
           selectedPlaylist === 'default'
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-primary/10 text-base-content'
             : 'hover:bg-base-content/5 active:bg-base-content/10'
         "
         :aria-current="selectedPlaylist === 'default' ? 'true' : undefined"
@@ -182,7 +188,7 @@ function handleArtistFavorite(item: ArtistSummary) {
         :style="{ '--i': index + 1 }"
         :class="
           selectedPlaylist === item.id
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-primary/10 text-base-content'
             : 'hover:bg-base-content/5 has-[>:first-child:active]:bg-base-content/10 has-[>:first-child:active]:duration-0'
         "
       >
@@ -237,7 +243,7 @@ function handleArtistFavorite(item: ArtistSummary) {
           :style="{ '--i': index }"
           :class="
             selectedArtist === item.name
-              ? 'bg-primary/10 text-primary'
+              ? 'bg-primary/10 text-base-content'
               : 'hover:bg-base-content/5 has-[>:first-child:active]:bg-base-content/10 has-[>:first-child:active]:duration-0'
           "
         >

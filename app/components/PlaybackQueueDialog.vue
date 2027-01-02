@@ -28,8 +28,9 @@ const dialog = useTemplateRef("dialog");
 const list = useTemplateRef("list");
 const open = ref(false);
 const { arrivedState, measure } = useScroll(list, { offset: { top: 2, bottom: 2 } });
-const { urls: covers } = useCoverQuery(() =>
-  open.value ? props.queue.flatMap(({ coverId }) => (coverId ? [coverId] : [])) : [],
+const { urls: covers } = useCoverQuery(
+  () => (open.value ? props.queue.flatMap(({ coverId }) => (coverId ? [coverId] : [])) : []),
+  "thumb",
 );
 
 function scrollToCurrentTrack() {

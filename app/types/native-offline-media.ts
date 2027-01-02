@@ -4,8 +4,8 @@ type OwnerScope = {
 };
 
 type AudioKey = OwnerScope & { id: string };
-type MediaKey = AudioKey & { kind: "audio" | "cover" };
-type MediaBatchKey = OwnerScope & { kind: "audio" | "cover"; ids: string[] };
+type MediaKey = AudioKey & { kind: "audio" | "cover" | "thumb" };
+type MediaBatchKey = OwnerScope & { kind: "audio" | "cover" | "thumb"; ids: string[] };
 type CleanOptions = {
   owner?: string;
   legacyScope?: string;

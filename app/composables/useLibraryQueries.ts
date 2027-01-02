@@ -465,15 +465,11 @@ export function usePlaylistState() {
   const artists = computed(() => summary.value?.artists ?? []);
   const allCount = computed(() => summary.value?.allCount);
   const defaultCount = computed(() => summary.value?.defaultCount);
-  const covers = useCoverState(() =>
-    playlists.value.flatMap(({ coverId }) => (coverId ? [coverId] : [])),
-  );
   return {
     playlists,
     artists,
     allCount,
     defaultCount,
-    covers,
     error,
     retry: () => cache.invalidateQueries({ key: key(), exact: true }),
   };
@@ -534,12 +530,6 @@ function coverIds(ids: readonly string[]) {
   return [...new Set(ids)].sort();
 }
 
-function coverKey(userId: string, ids: string[], mediaAuthState: string) {
-  return mediaAuthState
-    ? ([...libraryKeys.user(userId), "covers", ids, mediaAuthState] as const)
-    : ([...libraryKeys.user(userId), "covers", ids] as const);
-}
-
 function useCoverUrls(
   data: Readonly<Ref<Record<string, Blob | string> | undefined>>,
   getScope: () => string | undefined,
@@ -596,23 +586,7 @@ function useCoverUrls(
   return urls;
 }
 
-function useCoverState(ids: () => readonly string[]) {
-  const session = useSessionStore();
-  const app = useAppStore();
-  const { data } = useQueryState<Record<string, Blob | string>>(() =>
-    connectionKey(
-      coverKey(
-        session.userId,
-        coverIds(ids()),
-        app.native && !app.offline ? (session.mediaAuth ? "authed" : "pending") : "",
-      ),
-      app.offline,
-    ),
-  );
-  return useCoverUrls(data, () => session.offlineScope);
-}
-
-export function useCoverQuery(ids: () => readonly string[]) {
+export function useCoverQuery(ids: () => readonly string[], kind: "cover" | "thumb" = "cover") {
   const session = useSessionStore();
   const app = useAppStore();
   const { apiOrigin, mediaUrl } = useMusicApi();
@@ -622,7 +596,10 @@ export function useCoverQuery(ids: () => readonly string[]) {
     const offline = app.offline;
     const authState = app.native && !offline ? (session.mediaAuth ? "authed" : "pending") : "";
     return {
-      key: connectionKey(coverKey(session.userId, list, authState), offline),
+      key: connectionKey(
+        [...libraryKeys.user(session.userId), "covers", kind, list, authState],
+        offline,
+      ),
       enabled:
         import.meta.client &&
         Boolean(session.userId && list.length) &&
@@ -633,9 +610,14 @@ export function useCoverQuery(ids: () => readonly string[]) {
         const media = scope ? await import("~/utils/offline-media") : undefined;
         signal.throwIfAborted();
         const covers: Record<string, Blob | string> =
-          scope && media ? await media.readOfflineCovers(scope, list) : {};
+          scope && media ? await media.readOfflineCovers(scope, list, kind) : {};
         signal.throwIfAborted();
         if (offline) {
+          if (scope && media) {
+            const missing = list.filter((id) => !(id in covers));
+            const fallback = kind === "thumb" ? "cover" : "thumb";
+            Object.assign(covers, await media.readOfflineCovers(scope, missing, fallback));
+          }
           return covers;
         }
         const addressed: [string, string][] = [];
@@ -643,7 +625,7 @@ export function useCoverQuery(ids: () => readonly string[]) {
           if (id in covers) {
             continue;
           }
-          const url = mediaUrl(id);
+          const url = mediaUrl(id, kind === "thumb");
           if (url) {
             covers[id] = url;
             addressed.push([id, url]);
@@ -656,7 +638,7 @@ export function useCoverQuery(ids: () => readonly string[]) {
               if (signal.aborted) {
                 break;
               }
-              await media.cacheOfflineMedia(scope, "cover", id, url, signal, origin);
+              await media.cacheOfflineMedia(scope, kind, id, url, signal, origin);
             }
           })();
         }
@@ -664,5 +646,9 @@ export function useCoverQuery(ids: () => readonly string[]) {
       },
     };
   });
-  return { ...query, urls: useCoverUrls(query.data, () => session.offlineScope) };
+  const urls = useCoverUrls(query.data, () => {
+    const scope = session.offlineScope;
+    return scope && kind === "thumb" ? `${scope}/thumb` : scope;
+  });
+  return { ...query, urls };
 }
